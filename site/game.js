@@ -173,6 +173,8 @@ function game() {
     ["Projets libres", built.reduce((s, p) => s + 150 * p.level, 0), "150 XP par niveau de projet"],
     ["Boss de monde", stats.boss * BOSS_XP, `${BOSS_XP} XP par boss vaincu`],
     ["Survie", stats.survival * SURVIVAL_XP, `${SURVIVAL_XP} XP par point du record`],
+    ["Cartes de révision", Object.keys(x.cards || {}).length * CARD_XP, `${CARD_XP} XP par carte découverte`],
+    ["Prédire puis mesurer", Object.values(x.predict || {}).filter(p => p.meas != null).length * PREDICT_XP, `${PREDICT_XP} XP par défi mesuré`],
     ["Quêtes", qt.xp, "quêtes du jour et de la semaine"],
   ];
   const xp = sources.reduce((s, r) => s + r[1], 0);

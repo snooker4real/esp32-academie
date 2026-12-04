@@ -4,11 +4,13 @@ synchronise dans le vault Obsidian Jarvis (wiki/plan/esp32-progression.md).
 Lancer avec: python3 server.py (puis ouvrir http://127.0.0.1:8743/)
 """
 import json
+import math
 import mimetypes
 import os
 import re
 import subprocess
 import threading
+import time
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -18,6 +20,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SITE_DIR = BASE_DIR / "site"
 SCHEMAS_DIR = BASE_DIR / "schemas"
 CODE_DIR = BASE_DIR / "Code"
+COMBAT_DIR = CODE_DIR / "Projets" / "combat_aerien"
 FREENOVE_ROOT = BASE_DIR / "Freenove_Ultimate_Starter_Kit_for_ESP32-master"
 SKETCHES_DIR = FREENOVE_ROOT / "C" / "Sketches"
 TUTORIAL_PDF = FREENOVE_ROOT / "C" / "C_Tutorial.pdf"
@@ -25,8 +28,9 @@ CODE_DIRS = {"Sketches", "Libraries", "Processing", "Python_Codes", "Python_Libr
 DOC_EXTS = {".pdf", ".jpg", ".jpeg", ".png"}
 DRIVER_EXTS = {".zip", ".exe"}
 CHAPTERS_FILE = SITE_DIR / "chapters.json"
-PROGRESS_FILE = SITE_DIR / "progress.json"
-EXTRA_FILE = SITE_DIR / "extra.json"
+DATA_DIR = Path(os.environ.get("ESP32_DATA_DIR") or SITE_DIR)  # en conteneur : un volume, hors de l'image
+PROGRESS_FILE = DATA_DIR / "progress.json"
+EXTRA_FILE = DATA_DIR / "extra.json"
 CONTENT_DIR = SITE_DIR / "content"
 VAULT_NOTE = Path(
     "/Users/jo/Library/Mobile Documents/iCloud~md~obsidian/Documents/Jarvis Vault/wiki/plan/esp32-progression.md"
@@ -36,7 +40,7 @@ STATUS_LABELS = {"todo": "À faire", "doing": "En cours", "done": "Fait"}
 CHAPTERS = json.loads(CHAPTERS_FILE.read_text(encoding="utf-8"))
 CHAPTER_NUMS = {str(c["num"]) for c in CHAPTERS}
 SECRET_LINE = re.compile(r"(ssid|passw|psk|token|api_?key|softap|wifi\.begin)", re.I)
-CODE_SUFFIXES = {".ino", ".h", ".cpp", ".c", ".py", ".html"}
+CODE_SUFFIXES = {".ino", ".h", ".cpp", ".c", ".py", ".html", ".js"}
 STATIC_FILES = {
     "index.html": "text/html; charset=utf-8",
     "game.js": "application/javascript; charset=utf-8",
@@ -45,7 +49,10 @@ STATIC_FILES = {
     "chapters.js": "application/javascript; charset=utf-8",
     "shop.js": "application/javascript; charset=utf-8",
     "reference.js": "application/javascript; charset=utf-8",
+    "cards.js": "application/javascript; charset=utf-8",
     "dialog.js": "application/javascript; charset=utf-8",
+    "courses.js": "application/javascript; charset=utf-8",
+    "previews.js": "application/javascript; charset=utf-8",
     "main.js": "application/javascript; charset=utf-8",
     "style.css": "text/css; charset=utf-8",
     "manifest.webmanifest": "application/manifest+json; charset=utf-8",
@@ -85,7 +92,7 @@ def save_progress(progress: dict) -> None:
 def load_extra() -> dict:
     extra = read_json(EXTRA_FILE, {})
     for key, empty in (("notes", {}), ("dates", {}), ("parts", {}), ("bonus", {}), ("quiz", {}), ("projects", {}),
-                       ("activity", []), ("daily", {}), ("play", {}), ("earned", {})):
+                       ("activity", []), ("daily", {}), ("play", {}), ("earned", {}), ("cards", {}), ("predict", {})):
         extra.setdefault(key, empty)
     extra["play"].setdefault("boss", {})
     extra["play"].setdefault("survival", 0)
@@ -106,10 +113,25 @@ def load_content() -> dict:
     for p in out["projects"]:
         for i, b in enumerate(p.get("buy", [])):
             p["buy"][i] = {**products[b["asin"]], **b, "url": f"https://www.amazon.fr/dp/{b['asin']}"}
+        # Les images sont gardées 24 h par le navigateur : l'URL change avec le fichier pour qu'une nouvelle image s'affiche.
+        for k in ("image", "real"):
+            if k in p and (f := SITE_DIR / p[k]).is_file():
+                p[k] += f"?v={int(f.stat().st_mtime)}"
     out["pins"] = read_json(CONTENT_DIR / "pins.json", {})
     out["board"] = read_json(CONTENT_DIR / "board.json", {})
     out["worlds"] = read_json(CONTENT_DIR / "worlds.json", [])
+    out["cards"] = read_json(CONTENT_DIR / "cards.json", [])
     return out
+
+
+COURSE_BOARDS = ("wroom", "wrover")
+
+
+def load_courses(board: str) -> dict | None:
+    """Cours esp-labs adaptés à une carte (générés par tools/build_courses.py)."""
+    if board not in COURSE_BOARDS:
+        return None
+    return read_json(CONTENT_DIR / f"courses-{board}.json", None)
 
 
 def rhythm(progress: dict, extra: dict) -> dict:
@@ -227,9 +249,45 @@ def apply_play(extra: dict, mode: str, value) -> bool:
     return False
 
 
+def schedule(card: dict | None, grade: int, today: date) -> dict:
+    """Répétition espacée façon Anki (SM-2 simplifié). grade : 0 encore, 1 difficile, 2 bien, 3 facile."""
+    c = card or {"ivl": 0, "ease": 2.5, "reps": 0, "first": today.isoformat()}
+    ivl, ease, reps = c["ivl"], c["ease"], c["reps"]
+    if grade == 0:
+        ivl, reps, ease = 0, 0, ease - 0.2
+    else:
+        if grade == 1:
+            ivl, ease = max(1, round(ivl * 1.2)), ease - 0.15
+        elif grade == 3:
+            ivl, ease = (4 if reps == 0 else max(ivl + 1, round(ivl * ease * 1.3))), ease + 0.15
+        else:
+            ivl = 1 if reps == 0 else 3 if reps == 1 else max(ivl + 1, round(ivl * ease))
+        reps += 1
+    ivl = min(ivl, 365)
+    return {"due": (today + timedelta(days=ivl)).isoformat(), "ivl": ivl, "ease": round(max(ease, 1.3), 2),
+            "reps": reps, "first": c["first"]}
+
+
+def is_num(v) -> bool:
+    return type(v) in (int, float) and math.isfinite(v) and abs(v) < 1e7
+
+
+def has_prediction(key: str) -> bool:
+    return any("predict" in read_json(f, {}).get(key, {}) for f in CONTENT_DIR.glob("ch*.json"))
+
+
 def apply_extra(extra: dict, section: str, key: str, value) -> bool:
     if section == "play":
         return apply_play(extra, key, value)
+
+    if section == "cards":
+        ids = {c["id"] for d in read_json(CONTENT_DIR / "cards.json", []) for c in d["cards"]}
+        if key not in ids or not is_int(value) or not 0 <= value <= 3:
+            return False
+        extra["cards"][key] = schedule(extra["cards"].get(key), value, date.today())
+        earn(extra, "card", f"card:{key}")
+        touch(extra)
+        return True
 
     if section == "projects":
         ids = {p.get("id") for p in read_json(CONTENT_DIR / "projects.json", [])}
@@ -270,6 +328,19 @@ def apply_extra(extra: dict, section: str, key: str, value) -> bool:
         else:
             extra["bonus"].pop(key, None)
             unearn(extra, "bonus", f"bonus:{key}")
+    elif section == "predict" and has_prediction(key):
+        old = extra["predict"].get(key)
+        if value is None:
+            extra["predict"].pop(key, None)
+            unearn(extra, "predict", f"predict:{key}")
+        elif isinstance(value, dict) and set(value) == {"pred"} and is_num(value["pred"]) and not (old and "meas" in old):
+            extra["predict"][key] = {"pred": value["pred"]}
+            touch(extra)
+        elif isinstance(value, dict) and set(value) == {"meas"} and is_num(value["meas"]) and old:
+            extra["predict"][key] = {**old, "meas": value["meas"], "date": date.today().isoformat()}
+            earn(extra, "predict", f"predict:{key}")
+        else:
+            return False
     elif section == "quiz" and isinstance(value, dict):
         score, total = value.get("score"), value.get("total")
         if not (is_int(score) and is_int(total) and 0 <= score <= total <= 30 and total > 0):
@@ -509,12 +580,25 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/code":
+            query = parse_qs(parsed.query)
+            if "project" in query:
+                p = next((p for p in read_json(CONTENT_DIR / "projects.json", []) if p.get("id") == query["project"][0] and p.get("code")), None)
+                self._send_json({"perso": read_sources(CODE_DIR / p["code"]) if p else [], "freenove": []})
+                return
             try:
-                num = int(parse_qs(parsed.query).get("chapter", [""])[0])
+                num = int(query.get("chapter", [""])[0])
             except ValueError:
                 self._send_json({"error": "chapitre invalide"}, 400)
                 return
             self._send_json(code_for(num))
+            return
+
+        if path == "/api/courses":
+            data = load_courses(parse_qs(parsed.query).get("board", [""])[0])
+            if data is None:
+                self._send_json({"error": "carte inconnue (wroom ou wrover)"}, 400)
+            else:
+                self._send_json(data)
             return
 
         if path == "/api/chapters":
@@ -545,10 +629,22 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_error(404)
                 return
 
+        if path.startswith("/combat/"):
+            # le jeu de combat vit dans Code/ (page et logique dans web/, images dans assets/) : on ne sert que ces fichiers
+            name = path[len("/combat/"):]
+            mimes = {".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8", ".webp": "image/webp"}
+            for folder in (COMBAT_DIR / "web", COMBAT_DIR / "assets"):
+                f = folder / name
+                if f.suffix in mimes and f.is_file() and f.resolve().parent == folder.resolve():
+                    self._send_file(f, mimes[f.suffix])
+                    return
+            self.send_error(404)
+            return
+
         if path.startswith("/schemas/"):
             f = SCHEMAS_DIR / path[len("/schemas/"):]
-            if f.exists() and f.resolve().parent == SCHEMAS_DIR.resolve():
-                self._send_file(f, "image/png")  # pas de cache : les schémas peuvent être refaits
+            if f.suffix in {".png", ".svg"} and f.is_file() and f.resolve().parent == SCHEMAS_DIR.resolve():
+                self._send_file(f, mimetypes.guess_type(f.name)[0])  # pas de cache : les schémas peuvent être refaits
                 return
             self.send_error(404)
             return
@@ -647,21 +743,37 @@ def tailscale_ip():
     return None
 
 
+def serve_tailscale(port, wait=10):
+    # Au démarrage du Mac, Tailscale donne son IP avant que l'interface accepte un bind : on réessaie au lieu d'abandonner.
+    warned = False
+    while True:
+        ts = tailscale_ip()
+        try:
+            if not ts:
+                raise OSError("Tailscale introuvable")
+            remote = ThreadingHTTPServer((ts, port), Handler)
+        except OSError as e:
+            if not warned:
+                print(f"Accès téléphone en attente ({e}). Nouvel essai toutes les {wait} s.", flush=True)
+                warned = True
+            time.sleep(wait)
+            continue
+        ALLOWED_HOSTS.add(ts)
+        print(f"Tailscale : http://{ts}:{port}/", flush=True)
+        remote.serve_forever()
+        return
+
+
 if __name__ == "__main__":
     port = 8743
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    ALLOWED_HOSTS.update(h for h in os.environ.get("ESP32_ALLOWED_HOSTS", "").replace(" ", "").split(",") if h)
+    # ESP32_BIND est pour le conteneur : l'exposition se règle alors par le port publié (IP Tailscale).
+    bind = os.environ.get("ESP32_BIND")
+    server = ThreadingHTTPServer((bind or "127.0.0.1", port), Handler)
     print(f"ESP32 — site de suivi sur http://127.0.0.1:{port}/")
     # Tailscale seulement (jamais 0.0.0.0) : le Wi-Fi local ne voit pas le site.
-    ts = tailscale_ip()
-    try:
-        if not ts:
-            raise OSError("Tailscale introuvable")
-        remote = ThreadingHTTPServer((ts, port), Handler)
-        ALLOWED_HOSTS.add(ts)
-        threading.Thread(target=remote.serve_forever, daemon=True).start()
-        print(f"Tailscale : http://{ts}:{port}/")
-    except OSError as e:
-        print(f"Accès téléphone désactivé ({e}). Lance Tailscale puis relance le serveur.")
+    if not bind:
+        threading.Thread(target=serve_tailscale, args=(port,), daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

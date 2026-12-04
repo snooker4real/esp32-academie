@@ -1,3 +1,4 @@
 .DS_Store
 photo_montage.jpg
 06_LEDPixel/esp32_ledpixel_web/
+secrets.h

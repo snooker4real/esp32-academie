@@ -44,3 +44,7 @@ Les sketches qui utilisent le Wi-Fi contiennent `VOTRE_WIFI` et `VOTRE_MOT_DE_PA
   Ils sont sous licence [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/) : attribution à Freenove, pas d'usage commercial, partage dans les mêmes conditions.
 - Les illustrations des badges, des projets et de l'icône ont été générées avec Google Flow.
 - Le code du site n'a pas encore de licence.
+
+## Crédits
+
+Les cours sont adaptés d esp-labs-web (agharsallah), licence MIT : voir licences/esp-labs-web-LICENSE.

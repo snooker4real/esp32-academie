@@ -27,9 +27,7 @@ function openChapter(num) {
     doneOn && h("p", { class: "ch__note" }, `Terminé le ${frDate(state.extra.dates[num])}.`),
     ch.note && h("p", { class: "ch__note" }, ch.note),
     ch.schemas.length
-      ? h("div", { class: "dlg__imgs" }, ch.schemas.map(f =>
-          h("a", { href: `/schemas/${f}`, target: "_blank", rel: "noopener", "aria-label": "Ouvrir le schéma en grand" },
-            h("img", { src: `/schemas/${f}`, alt: `Schéma de câblage : ${ch.title}` }))))
+      ? schemaImgs(ch.schemas, ch.title)
       : h("div", { class: "empty", html: `${art("logiciel", "art art--soft")}<p>Ce chapitre est 100% logiciel : rien à câbler.</p>` }),
     h("div", { class: "dlg__cols" },
       c.parts && partsSection(num, c.parts),
@@ -41,8 +39,9 @@ function openChapter(num) {
             }, `GPIO ${p.gpio} · ${p.role}`)))
           : h("p", { class: "ch__note" }, "Aucune broche : chapitre logiciel."))),
     c.bonus && bonusSection(num, c.bonus),
+    c.predict && predictSection(num, c.predict),
     c.quiz && quizSection(num, c.quiz),
-    codeSection(num, ch),
+    num === 36 ? section("Code", h("p", { class: "ch__note" }, "Pas de sketch pour ce chapitre.")) : codeSection(`chapter=${num}`),
     notesSection(num),
     links(ch),
   );
@@ -80,6 +79,54 @@ function bonusSection(num, text) {
     h("div", { class: "checks" },
       h("input", { type: "checkbox", id, checked: !!state.extra.bonus[num], onchange: e => saveExtra("bonus", num, e.target.checked, { rerender: true }) }),
       h("label", { for: id }, "Défi réussi")));
+}
+
+const num3 = v => v.toLocaleString("fr-FR", { maximumSignificantDigits: 4 });
+
+function predictSection(num, p) {
+  const saved = state.extra.predict?.[num];
+  const msg = h("p", { class: "ch__note", "aria-live": "polite" });
+  const sec = section(`Prédire puis mesurer (${PREDICT_XP} XP)`);
+  sec.id = `predict-${num}`;
+  const save = async value => {
+    const ok = await saveExtra("predict", num, value, { silent: true });
+    if (ok !== false) sec.replaceWith(predictSection(num, p));
+  };
+  const field = (label, key) => {
+    const id = `predict-${key}-${num}`;
+    const input = h("input", { id, type: "text", inputmode: "decimal", autocomplete: "off", class: "predict__in" });
+    const go = h("button", { class: "btn btn--primary", type: "button" }, label);
+    go.onclick = () => {
+      const v = Number(input.value.replace(",", ".").replace(/\s/g, ""));
+      if (!input.value.trim() || !Number.isFinite(v)) { msg.textContent = "Entre un nombre, par exemple 5,9."; input.focus(); return; }
+      go.disabled = true;
+      save({ [key]: v }).finally(() => { go.disabled = false; });
+    };
+    input.onkeydown = e => { if (e.key === "Enter") go.click(); };
+    return h("div", { class: "predict__row" },
+      h("label", { for: id }, key === "pred" ? "Ma prédiction" : "Ma mesure"),
+      h("span", { class: "predict__field" }, input, h("span", {}, p.unit)), go);
+  };
+  const reset = label => h("button", { class: "link-btn", type: "button", onclick: () => save(null) }, label);
+
+  sec.append(h("p", { class: "bonus" }, p.ask));
+  if (!saved) {
+    sec.append(h("details", { class: "predict__hint" }, h("summary", {}, "Un indice pour le calcul"), h("p", {}, p.hint)), field("Je fixe ma prédiction", "pred"));
+  } else if (saved.meas == null) {
+    sec.append(h("p", { class: "predict__mine" }, `Ta prédiction : ${num3(saved.pred)} ${p.unit}.`),
+      h("h4", { class: "spec__title" }, "Comment mesurer"), h("p", { class: "bonus" }, p.measure),
+      field("Enregistrer la mesure", "meas"), h("div", {}, reset("Changer ma prédiction")));
+  } else {
+    const gap = saved.pred ? (saved.meas - saved.pred) / Math.abs(saved.pred) * 100 : null;
+    sec.append(h("dl", { class: "predict__res" },
+        h("div", {}, h("dt", {}, "Prédiction"), h("dd", {}, `${num3(saved.pred)} ${p.unit}`)),
+        h("div", {}, h("dt", {}, "Mesure"), h("dd", {}, `${num3(saved.meas)} ${p.unit}`)),
+        gap !== null && h("div", {}, h("dt", {}, "Écart"), h("dd", {}, `${gap > 0 ? "+" : gap < 0 ? "−" : ""}${num3(Math.abs(Math.round(gap * 10) / 10))} %`))),
+      h("h4", { class: "spec__title" }, "Ce qu'on attendait, et d'où vient l'écart"), h("p", { class: "bonus" }, p.answer),
+      h("div", {}, reset("Recommencer ce défi")));
+  }
+  sec.append(msg);
+  return sec;
 }
 
 function notesSection(num) {
@@ -121,14 +168,18 @@ function highlight(text, name) {
   return out + esc(text.slice(last));
 }
 
-function codeSection(num, ch) {
+const schemaImgs = (files, title) => h("div", { class: "dlg__imgs" }, files.map(f =>
+  h("a", { href: `/schemas/${f}`, target: "_blank", rel: "noopener", "aria-label": "Ouvrir le schéma en grand" },
+    h("img", { src: `/schemas/${f}`, alt: `Schéma de câblage : ${title}` }))));
+
+function codeSection(query) {
   const box = h("div", { class: "codebox" });
   const btn = h("button", { class: "btn", type: "button", html: `${icon("code", "icon--sm")}Afficher le code` });
   btn.onclick = async () => {
     btn.disabled = true;
     btn.textContent = "Chargement…";
     try {
-      const data = await fetch(`/api/code?chapter=${num}`).then(r => r.json());
+      const data = await fetch(`/api/code?${query}`).then(r => r.json());
       btn.remove();
       box.append(codeViewer(data));
     } catch {
@@ -137,7 +188,7 @@ function codeSection(num, ch) {
     }
   };
   box.append(btn);
-  return section("Code", ch.num === 36 ? h("p", { class: "ch__note" }, "Pas de sketch pour ce chapitre.") : box);
+  return section("Code", box);
 }
 
 function codeViewer(data) {
@@ -186,9 +237,12 @@ function openProject(id) {
       lacking.length ? h("p", { class: "ch__note" }, "Tu peux commencer avant, mais ces chapitres t'apprennent les composants utilisés.") : h("p", { class: "ch__note" }, "Tout est fait : tu as les bases pour ce projet.")),
     section("Pièces du kit", h("ul", { class: "bullets" }, p.parts.map(x => h("li", {}, x)))),
     p.buy && buySection(p.buy),
+    p.spec && section("Cahier des charges", p.spec.map(s => [h("h4", { class: "spec__title" }, s.title), h("ul", { class: "bullets" }, s.items.map(x => h("li", {}, x)))])),
     p.wiring && wiringSection(p.wiring),
+    p.schemas && section("Plan et schéma", schemaImgs(p.schemas, p.title), h("p", { class: "ch__note" }, "Touche une image pour l'ouvrir en grand.")),
     p.software && softwareSection(p.software),
     section("Étapes", h("ol", { class: "steps" }, p.steps.map(x => h("li", {}, x)))),
+    p.code && codeSection(`project=${encodeURIComponent(p.id)}`),
     p.links && section("Liens utiles", h("ul", { class: "bullets" }, p.links.map(l => h("li", {}, extLink(l.url, l.label))))),
     p.stretch && section("Pour aller plus loin", h("p", { class: "bonus" }, p.stretch)),
   );

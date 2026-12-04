@@ -8,3 +8,9 @@ Code/**/build/
 *.elf
 Freenove_Ultimate_Starter_Kit_for_ESP32-master/
 .claude-crap/
+secrets.h
+Code/06_LEDPixel/esp32_ledpixel_web/
+photo_montage.jpg
+node_modules/
+*.tmp
+.env

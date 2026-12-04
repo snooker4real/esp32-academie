@@ -43,7 +43,14 @@ function cartItems() {
     it.projects.push(p);
     items.set(b.asin, it);
   }
-  return [...items.values()];
+  return [...items.values()].sort((a, b) => relevance(b) - relevance(a) || priceOf(a) - priceOf(b));
+}
+
+// Pertinence : d'abord les articles qui servent à le plus de projets encore à faire, puis ceux dont le projet le plus proche a le moins de chapitres à finir.
+function relevance(item) {
+  const todo = item.projects.filter(p => projectStatus(p.id) !== "done");
+  const nearest = Math.min(...todo.map(p => missing(p).length), 99);
+  return todo.length * 100 - nearest;
 }
 
 // Photo hébergée par Amazon (m.media-amazon.com), repérée par son identifiant dans products.json. Hors ligne, la case vide reste.
@@ -72,7 +79,7 @@ function renderCart() {
   frag.append(
     h("div", { class: "greet" },
       h("h2", {}, "Panier de l'atelier"),
-      h("p", {}, "Tous les articles Amazon.fr des projets libres, regroupés. Un article utilisé par plusieurs projets n'apparaît qu'une fois."),
+      h("p", {}, "Tous les articles Amazon.fr des projets libres, regroupés. Un article utilisé par plusieurs projets n'apparaît qu'une fois. Classés par pertinence : d'abord ce qui sert à le plus de projets à faire, puis ce qui débloque le projet le plus proche d'être prêt."),
       h("p", { class: "projcount" },
         h("strong", {}, `Il reste ${euro(sum(need))} à acheter`),
         ` pour les indispensables (${need.length} article${need.length > 1 ? "s" : ""}), ${euro(sum(left))} avec les facultatifs. Coche ce que tu as déjà acheté ou que tu possèdes. Prix relevés les 6 et 7 novembre 2026, ils changent.`)),

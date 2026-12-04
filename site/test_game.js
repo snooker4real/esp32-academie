@@ -5,8 +5,8 @@ const vm = require("node:vm");
 
 const ctx = { console, state: { extra: {} } };
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(`${__dirname}/game.js`, "utf8") + ";this.api={quizVerdict,quizItems,today,questState};", ctx);
-const { quizVerdict, quizItems, today, questState } = ctx.api;
+vm.runInContext(fs.readFileSync(`${__dirname}/game.js`, "utf8") + fs.readFileSync(`${__dirname}/cards.js`, "utf8") + ";this.api={quizVerdict,quizItems,today,questState,cardQueue};", ctx);
+const { quizVerdict, quizItems, today, questState, cardQueue } = ctx.api;
 
 const base = { goal: 0, endless: false, recordBefore: 0, bossName: "Boss" };
 let v = quizVerdict({ ...base, score: 4, total: 4 });
@@ -35,4 +35,14 @@ ctx.state.extra.today = "2030-01-02";
 assert.equal(today(), "2030-01-02");
 const qs = questState({ need: 4 }, 9);
 assert.deepEqual([qs.have, qs.done], [4, true]);
+// cartes : les plus en retard d'abord, puis 15 nouvelles par jour au plus
+const decks = [{ id: "a", title: "A", cards: Array.from({ length: 30 }, (_, i) => ({ id: `a-${i}` })) }, { id: "b", title: "B", cards: [{ id: "b-0" }] }];
+const seen = { "a-5": { due: "2030-01-02", first: "2029-12-01" }, "a-7": { due: "2029-12-30", first: "2029-12-01" }, "a-9": { due: "2030-01-09", first: "2029-12-01" } };
+let cq = cardQueue(decks, seen, "2030-01-02");
+assert.deepEqual(cq.due.map(c => c.id), ["a-7", "a-5"]);
+assert.equal(cq.fresh.length, 15);
+assert.equal(cq.queue[2].id, "a-0");
+const today5 = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`a-${20 + i}`, { due: "2030-01-03", first: "2030-01-02" }]));
+assert.equal(cardQueue(decks, today5, "2030-01-02").fresh.length, 10);
+assert.equal(JSON.stringify(cardQueue(decks, {}, "2030-01-02", "b").queue.map(c => [c.id, c.deck])), '[["b-0","B"]]');
 console.log("ok test_game.js");

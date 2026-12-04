@@ -14,14 +14,14 @@ from pathlib import Path
 
 import server
 
-SITE_JS = ("game.js", "core.js", "home.js", "chapters.js", "shop.js", "reference.js", "dialog.js", "main.js")
+SITE_JS = ("game.js", "core.js", "home.js", "chapters.js", "shop.js", "reference.js", "cards.js", "dialog.js", "previews.js", "courses.js", "main.js")
 CONTENT = server.load_content()
 CHAPTERS = {str(c["num"]) for c in server.CHAPTERS}
 
 
 def new_extra():
     return {"notes": {}, "dates": {}, "parts": {}, "bonus": {}, "quiz": {}, "projects": {}, "activity": [],
-            "daily": {}, "play": {"boss": {}, "survival": 0}, "earned": {}}
+            "daily": {}, "play": {"boss": {}, "survival": 0}, "earned": {}, "cards": {}, "predict": {}}
 
 
 def days_ago(n):
@@ -57,6 +57,71 @@ def test_apply_extra_rejects_bad_values():
     assert extra["quiz"]["1"]["score"] == 2
 
 
+def test_card_schedule_spaces_reviews_out():
+    today = date(2026, 11, 11)
+    c = server.schedule(None, 2, today)
+    assert (c["ivl"], c["due"], c["reps"], c["first"]) == (1, "2026-11-12", 1, "2026-11-11")
+    c = server.schedule(c, 2, today)
+    assert c["ivl"] == 3
+    c = server.schedule(c, 2, today)
+    assert c["ivl"] == round(3 * 2.5) and c["reps"] == 3
+    hard = server.schedule(c, 1, today)
+    assert hard["ivl"] < server.schedule(c, 2, today)["ivl"] < server.schedule(c, 3, today)["ivl"]
+    again = server.schedule(c, 0, today)
+    assert (again["ivl"], again["due"], again["reps"]) == (0, "2026-11-11", 0) and again["ease"] < c["ease"]
+    assert server.schedule(None, 3, today)["ivl"] == 4
+    worst = None
+    for _ in range(30):
+        worst = server.schedule(worst, 0, today)
+    assert worst["ease"] == 1.3
+    best = None
+    for _ in range(30):
+        best = server.schedule(best, 3, today)
+    assert best["ivl"] == 365
+
+
+def test_cards_are_validated_and_saved():
+    extra = new_extra()
+    card = CONTENT["cards"][0]["cards"][0]["id"]
+    assert not server.apply_extra(extra, "cards", "inconnue", 2)
+    assert not server.apply_extra(extra, "cards", card, 4)
+    assert not server.apply_extra(extra, "cards", card, True)
+    assert not server.apply_extra(extra, "cards", card, "2")
+    assert server.apply_extra(extra, "cards", card, 2)
+    assert extra["cards"][card]["due"] == (date.today() + timedelta(days=1)).isoformat()
+    assert date.today().isoformat() in extra["activity"]
+
+
+def test_predict_then_measure():
+    extra = new_extra()
+    assert not server.apply_extra(extra, "predict", "2", {"pred": 1})  # pas de défi au chapitre 2
+    assert not server.apply_extra(extra, "predict", "1", {"meas": 5.8})  # mesure avant prédiction
+    assert not server.apply_extra(extra, "predict", "1", {"pred": float("nan")})
+    assert not server.apply_extra(extra, "predict", "1", {"pred": True})
+    assert not server.apply_extra(extra, "predict", "1", {"pred": 1, "meas": 2})
+    assert server.apply_extra(extra, "predict", "1", {"pred": 5.9})
+    assert server.apply_extra(extra, "predict", "1", {"meas": 6.4})
+    assert extra["predict"]["1"]["pred"] == 5.9 and extra["predict"]["1"]["meas"] == 6.4
+    assert not server.apply_extra(extra, "predict", "1", {"pred": 6.4})  # on ne réécrit pas la prédiction après coup
+    assert "predict:1" in extra["earned"]
+    assert server.apply_extra(extra, "predict", "1", None)
+    assert "1" not in extra["predict"] and "predict:1" not in extra["earned"]
+
+
+def test_cards_and_predictions_are_well_formed():
+    ids = [c["id"] for d in CONTENT["cards"] for c in d["cards"]]
+    assert len(ids) >= 80 and len(ids) == len(set(ids))
+    assert len({d["id"] for d in CONTENT["cards"]}) == len(CONTENT["cards"])
+    for d in CONTENT["cards"]:
+        assert d["title"] and d["sub"] and d["cards"], d["id"]
+        for c in d["cards"]:
+            assert c["id"].startswith(d["id"] + "-") and c["q"].strip() and c["a"].strip(), c["id"]
+            assert "ch" not in c or str(c["ch"]) in CHAPTERS, c["id"]
+    preds = {n: c["predict"] for n, c in CONTENT["chapters"].items() if "predict" in c}
+    assert len(preds) >= 6
+    assert all(set(p) == {"ask", "unit", "hint", "measure", "answer"} and all(p.values()) for p in preds.values())
+
+
 def test_corrupt_file_is_not_treated_as_empty():
     with tempfile.TemporaryDirectory() as d:
         p = Path(d) / "x.json"
@@ -89,14 +154,20 @@ def test_content_links_are_valid():
     for p in CONTENT["projects"]:
         assert all(str(n) in CHAPTERS for n in p["requires"]), p["id"]
         assert p["solder"] in ("non", "oui") and p["print3d"] in ("non", "oui"), p["id"]
-        assert (server.SITE_DIR / p["image"]).is_file(), p["id"]
+        image, version = p["image"].split("?v=")
+        assert (server.SITE_DIR / image).is_file() and version == str(int((server.SITE_DIR / image).stat().st_mtime)), p["id"]
         assert all(b["name"] and b["qty"] > 0 and b["url"].startswith("https://www.amazon.fr/dp/") for b in p.get("buy", [])), p["id"]
         assert all(re.fullmatch(r"\d+,\d{2} €", b["price"]) for b in p.get("buy", [])), p["id"]  # lu par shop.js
         if "video" in p:
-            assert len(p["video"]["id"]) == 11 and (server.SITE_DIR / p["real"]).is_file(), p["id"]
+            assert len(p["video"]["id"]) == 11 and (server.SITE_DIR / p["real"].split("?v=")[0]).is_file(), p["id"]
             assert p["board"] and p["wiring"]["rows"], p["id"]
             assert all(kind in ("pwr", "gnd", "data", "i2c", "clk") for _, _, kind in p["wiring"]["rows"]), p["id"]
             assert all(s["url"].startswith("https://") for s in p["software"]), p["id"]
+        assert all((server.SCHEMAS_DIR / f).is_file() for f in p.get("schemas", [])), p["id"]
+        local = [l["url"].lstrip("/") for l in p.get("links", []) if l["url"].startswith("/")]
+        assert all(u in server.STATIC_FILES or (u.startswith("combat/") and (server.COMBAT_DIR / "web" / u[7:]).is_file()) for u in local), p["id"]
+        assert "code" not in p or list((server.CODE_DIR / p["code"]).rglob("*.ino")), p["id"]
+        assert all(s["title"] and s["items"] for s in p.get("spec", [])), p["id"]
     for n, pins in CONTENT["pins"].items():
         assert n in CHAPTERS, n
         assert all(str(e["gpio"]) in CONTENT["board"] for e in pins), n
@@ -234,6 +305,110 @@ def test_every_art_icon_exists():
     assert all((server.SITE_DIR / "icons" / f).is_file() for f in ("icon-64.png", "apple-touch-icon.png", "icon-192.png", "icon-512.png"))
 
 
+COURSE_BAD_PINS = {"1", "3", "6", "7", "8", "9", "10", "11", "12", "15", "16", "17"}  # UART0, flash, PSRAM du WROVER, démarrage
+COURSE_INPUT_ONLY = {"34", "35", "36", "39"}
+COURSE_INPUT_ROLES = {"AO", "DO", "SD"}
+
+
+def course_lessons(board):
+    data = server.load_courses(board)
+    assert data and data["board"] == board
+    return data, [l for ls in data["lessons"].values() for l in ls]
+
+
+def course_strings(o):
+    if isinstance(o, str):
+        yield o
+    elif isinstance(o, list):
+        for x in o:
+            yield from course_strings(x)
+    elif isinstance(o, dict):
+        for v in o.values():
+            yield from course_strings(v)
+
+
+def test_courses_exist_for_both_boards_and_cover_every_lesson():
+    counts = {}
+    for board in server.COURSE_BOARDS:
+        data, lessons = course_lessons(board)
+        counts[board] = len(lessons)
+        assert data["label"] == {"wroom": "ESP32-WROOM", "wrover": "ESP32-WROVER"}[board]
+        assert {l["track"] for l in lessons} == {"intro", "display", "wifi", "rfid", "ble", "sound"}
+        ids = [l["id"] for l in lessons]
+        assert len(ids) == len(set(ids)) == 34, ids
+        for l in lessons:
+            if l["kind"] == "planned":
+                continue
+            assert l["title"] and (l.get("steps") or l.get("variants")), l["id"]
+            assert all(r["where"] in ("kit", "buy") for r in l["requires"]), l["id"]
+    assert len(set(counts.values())) == 1
+
+
+def test_course_pins_are_valid_for_each_board():
+    for board in server.COURSE_BOARDS:
+        data, lessons = course_lessons(board)
+        for l in lessons:
+            if l["kind"] == "planned":
+                continue
+            for body in [l, *l.get("variants", [])]:
+                used = [p["pin"] for p in body.get("pins", []) if p["pin"].isdigit()]
+                assert not set(used) & COURSE_BAD_PINS, (board, l["id"], used)
+                assert len(used) == len(set(used)), (board, l["id"], used)  # une broche ne sert qu'à un rôle
+                for p in body.get("pins", []):
+                    if p["pin"] in COURSE_INPUT_ONLY:
+                        assert p["role"] in COURSE_INPUT_ROLES, (board, l["id"], p)  # 34-39 : entrées seules
+            for text in course_strings({k: v for k, v in l.items() if k != "adapt"}):  # les notes « sur ta carte » citent les broches interdites pour les expliquer
+                for m in re.finditer(r"(?:GPIO\s?|broche\s)(\d+)(?![\dV.])", text):
+                    assert m.group(1) not in COURSE_BAD_PINS, (board, l["id"], text[:120])
+
+
+def test_course_text_has_no_s3_leftovers_and_no_simulators():
+    for board in server.COURSE_BOARDS:
+        data, lessons = course_lessons(board)
+        for l in lessons:
+            for text in course_strings(l):
+                assert "ESP32-S3" not in text.replace("sur le S3", ""), (board, l["id"], text[:100])
+                assert "usbmodem" not in text, (board, l["id"])
+            for body in [l, *l.get("variants", [])]:
+                assert "preview" not in body and "usb" not in body, (board, l["id"])
+                assert all("widget" not in p for p in body.get("panels", [])), (board, l["id"])
+    wroom = json.dumps(course_lessons("wroom")[1], ensure_ascii=False)
+    wrover = json.dumps(course_lessons("wrover")[1], ensure_ascii=False)
+    assert "le WROOM n'en a pas" in wroom and "PSRAM <b>8 MB</b>" in wrover  # mémoire différente selon la carte
+
+
+def test_course_files_match_their_generator():
+    import importlib, sys as _sys
+    _sys.path.insert(0, str(server.BASE_DIR / "tools"))
+    build = importlib.import_module("build_courses")
+    src = server.CONTENT_DIR / "courses-src.json"
+    if not src.is_file():
+        return
+    for board in server.COURSE_BOARDS:
+        out, _ = build.build(board, json.loads(src.read_text(encoding="utf-8")))
+        assert json.loads(json.dumps(out)) == server.load_courses(board), f"relance python3 tools/build_courses.py ({board})"
+
+
+def test_courses_endpoint_checks_the_board():
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        def status(path):
+            c = http.client.HTTPConnection("127.0.0.1", httpd.server_address[1], timeout=5)
+            c.request("GET", path)
+            r = c.getresponse()
+            body = r.read()
+            c.close()
+            return r.status, body
+        assert status("/api/courses?board=wrover")[0] == 200
+        assert json.loads(status("/api/courses?board=wroom")[1])["board"] == "wroom"
+        assert status("/api/courses?board=s3")[0] == 400
+        assert status("/api/courses")[0] == 400
+        assert status("/courses.js")[0] == 200
+    finally:
+        httpd.shutdown()
+
+
 def test_undoing_does_not_count_as_activity():
     extra = new_extra()
     server.apply_extra(extra, "bonus", "1", False)
@@ -302,6 +477,91 @@ def test_game_logic_in_node():
         return
     r = subprocess.run(["node", str(server.SITE_DIR / "test_game.js")], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_project_code_is_served():
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+
+    def get(query):
+        c = http.client.HTTPConnection("127.0.0.1", httpd.server_address[1], timeout=5)
+        c.request("GET", f"/api/code?{query}")
+        data = json.loads(c.getresponse().read())
+        c.close()
+        return data
+
+    try:
+        assert "centrale_alarme.ino" in [f["name"] for f in get("project=centrale-alarme")["perso"]]
+        assert get("project=inconnu") == {"perso": [], "freenove": []}
+        assert get("chapter=7")["freenove"]
+    finally:
+        httpd.shutdown()
+
+
+def test_combat_game_is_served_and_its_logic_passes():
+    import shutil, subprocess
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+
+    def status(path):
+        c = http.client.HTTPConnection("127.0.0.1", httpd.server_address[1], timeout=5)
+        c.request("GET", path)
+        code = c.getresponse().status
+        c.close()
+        return code
+
+    try:
+        for name in ("combat.html", "jeu.js", "fond.webp", "joueur.webp", "ennemi.webp", "boum.webp"):
+            assert status(f"/combat/{name}") == 200, name
+        assert status("/combat/../config.h") == 404
+        assert status("/combat/config.h") == 404
+        c = http.client.HTTPConnection("127.0.0.1", httpd.server_address[1], timeout=5)
+        c.request("GET", "/schemas/projet_manette_inclinaison_plan.svg")
+        assert c.getresponse().getheader("Content-Type") == "image/svg+xml"
+        c.close()
+    finally:
+        httpd.shutdown()
+    if shutil.which("node"):
+        r = subprocess.run(["node", str(server.COMBAT_DIR / "web" / "test_jeu.js")], capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_project_wiring_matches_its_sketch():
+    """Le tableau de câblage de la fiche et les broches du sketch ne peuvent pas diverger."""
+    for p in CONTENT["projects"]:
+        if "code" not in p or "wiring" not in p:
+            continue
+        configs = sorted((server.CODE_DIR / p["code"]).rglob("config.h"))
+        assert configs, p["id"]
+        defined = set()
+        for f in configs:
+            pins = re.findall(r"^#define PIN_\w+\s+(\d+)", f.read_text(encoding="utf-8"), re.M)
+            assert pins and len(set(pins)) == len(pins), f"{p['id']} : une broche sert deux fois dans {f.name}"
+            defined |= set(pins)
+        wired = [m.group(1) for pin, _, _ in p["wiring"]["rows"] if (m := re.fullmatch(r"GPIO (\d+)", pin))]
+        assert sorted(wired) == sorted(defined), f"{p['id']} : câblage {sorted(set(wired) ^ defined)} absent d'un côté"
+        assert all(CONTENT["board"][g]["level"] != "bad" for g in defined), p["id"]
+        assert all(kind in ("pwr", "gnd", "data", "i2c", "clk") for _, _, kind in p["wiring"]["rows"]), p["id"]
+
+
+def test_tailscale_access_retries_until_the_address_is_ready():
+    ips = iter(["192.0.2.1", None, "127.0.0.1"])  # 192.0.2.1 : adresse de test, jamais attribuée à la machine
+    real, server.tailscale_ip = server.tailscale_ip, lambda: next(ips)
+    with ThreadingHTTPServer(("127.0.0.1", 0), None) as probe:
+        port = probe.server_address[1]
+    try:
+        threading.Thread(target=server.serve_tailscale, args=(port, 0.05), daemon=True).start()
+        for _ in range(100):
+            try:
+                c = http.client.HTTPConnection("127.0.0.1", port, timeout=1)
+                c.request("GET", "/")
+                assert c.getresponse().status == 200
+                return
+            except ConnectionRefusedError:
+                threading.Event().wait(0.05)
+        raise AssertionError("le serveur Tailscale n'a jamais démarré")
+    finally:
+        server.tailscale_ip = real
 
 
 if __name__ == "__main__":

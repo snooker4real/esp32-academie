@@ -48,7 +48,14 @@
     "answer": 0,
     "why": "C'est une NTC de 10 kΩ à 25 °C, d'où la résistance fixe de 10 kΩ du diviseur."
    }
-  ]
+  ],
+  "predict": {
+   "ask": "Thermistance en bas du pont, 10 kΩ en haut, sous 3,3 V : quelle tension lis-tu sur le GPIO 4 à la température de ta pièce ?",
+   "unit": "V",
+   "hint": "R(T) = 10 kΩ · exp(3950·(1/T − 1/298,15)), T en kelvins. Puis le pont diviseur : V = 3,3 · R / (10 kΩ + R).",
+   "measure": "Montage du chapitre. Affiche analogReadMilliVolts(4) sans toucher la thermistance : tes doigts la réchauffent.",
+   "answer": "18 °C : 1,91 V. 20 °C : 1,84 V. 22 °C : 1,76 V. 25 °C : 1,65 V. Écarts : ta vraie température, la tolérance de la thermistance et de la résistance, et la précision de l'ADC. Une erreur de 20 mV fait déjà environ 0,5 °C."
+  }
  },
  "14": {
   "parts": [
@@ -262,7 +269,14 @@
     "answer": 2,
     "why": "Le contact est commandé par un champ magnétique : les deux circuits restent isolés."
    }
-  ]
+  ],
+  "predict": {
+   "ask": "Le GPIO 13 commande le transistor 8050 à travers 1 kΩ. Quel courant entre dans la base quand le relais est collé ?",
+   "unit": "mA",
+   "hint": "Maille GPIO → résistance → jonction base-émetteur : 3,3 V = R·Ib + Vbe, avec Vbe ≈ 0,7 V.",
+   "measure": "Un fil relie la base du transistor au GPIO 34. Relais collé, affiche analogReadMilliVolts(34) : c'est Vbe. Calcule Ib = (3300 − Vbe) / 1000, en mA.",
+   "answer": "(3,3 − 0,7) / 1000 ≈ 2,6 mA. Vbe mesurée tombe souvent entre 0,7 et 0,85 V. Avec β > 100, le transistor pourrait laisser passer plus de 200 mA : largement assez pour la bobine. Il est saturé."
+  }
  },
  "18": {
   "parts": [
@@ -461,7 +475,14 @@
     "answer": 2,
     "why": "Les surfaces molles ou inclinées renvoient mal le son vers le capteur."
    }
-  ]
+  ],
+  "predict": {
+   "ask": "Un obstacle à 30 cm du HC-SR04 : combien de temps dure l'impulsion Echo ?",
+   "unit": "µs",
+   "hint": "Le son fait l'aller-retour : 2 × 0,30 m, à 343 m/s à 20 °C.",
+   "measure": "Pose une boîte à 30 cm, mesurée à la règle depuis la face avant du capteur. Affiche pulseIn(14, HIGH) après chaque impulsion Trig du sketch du chapitre.",
+   "answer": "2 × 0,30 / 343 ≈ 1750 µs. La vitesse du son vaut environ 331 + 0,6·θ m/s (θ en °C) : 2 % d'écart entre 10 °C et 30 °C. Le sketch Freenove prend 340 m/s. Ajoute l'erreur de la règle et quelques mm de précision du capteur."
+  }
  },
  "22": {
   "parts": [

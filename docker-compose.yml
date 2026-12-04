@@ -1,0 +1,15 @@
+services:
+  esp32:
+    build: .
+    restart: unless-stopped
+    environment:
+      ESP32_ALLOWED_HOSTS: ${ESP32_ALLOWED_HOSTS:-100.89.207.20}
+    ports:
+      # IP Tailscale seulement : le site n'a pas d'authentification.
+      - "${ESP32_BIND_IP:-100.89.207.20}:${ESP32_PORT:-8743}:8743"
+    volumes:
+      - esp32-data:/data
+      # Kit Freenove (tiers, hors dépôt) : lu depuis le disque du serveur.
+      - ${FREENOVE_DIR:-/home/jo/apps/esp32/Freenove_Ultimate_Starter_Kit_for_ESP32-master}:/app/Freenove_Ultimate_Starter_Kit_for_ESP32-master:ro
+volumes:
+  esp32-data:

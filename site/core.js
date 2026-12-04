@@ -10,6 +10,8 @@ const VIEWS = {
   "": { title: "Accueil", label: "Accueil", icon: "home", art: "accueil" },
   chapitres: { title: "Chapitres", label: "Chapitres", icon: "list", art: "chapitres" },
   arene: { title: "Arène", label: "Arène", icon: "sword", art: "arene" },
+  cartes: { title: "Cartes de révision", label: "Cartes", icon: "repeat", art: "revision" },
+  cours: { title: "Cours ESP32", label: "Cours", icon: "book", art: "logiciel" },
   projets: { title: "Projets libres", label: "Projets", icon: "bulb", art: "projets" },
   panier: { title: "Panier de l'atelier", label: "Panier", icon: "cart", art: "panier", more: true },
   broches: { title: "Broches", label: "Broches", icon: "plug", art: "broches", more: true },
@@ -51,12 +53,12 @@ const ICONS = {
 };
 
 const state = {
-  chapters: [], progress: {}, extra: emptyExtra(), content: { chapters: {}, projects: [], pins: {}, board: {}, worlds: [] },
+  chapters: [], progress: {}, extra: emptyExtra(), content: { chapters: {}, projects: [], pins: {}, board: {}, worlds: [], cards: [] },
   docs: null, filter: "all", q: "", entered: false, gpio: null,
 };
 
 function emptyExtra() {
-  return { notes: {}, dates: {}, parts: {}, bonus: {}, quiz: {}, projects: {}, activity: [], rhythm: {}, daily: {}, play: { boss: {}, survival: 0 } };
+  return { notes: {}, dates: {}, parts: {}, bonus: {}, quiz: {}, projects: {}, activity: [], rhythm: {}, daily: {}, play: { boss: {}, survival: 0 }, cards: {}, predict: {} };
 }
 
 const icon = (name, cls = "") =>

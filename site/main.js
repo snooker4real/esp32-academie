@@ -68,6 +68,83 @@ async function saveExtra(section, key, value, { silent = false, rerender = false
   }
 }
 
+/* ---------- transitions, reprises du site Sorvo (demo.codeandchill.store/sorvo) ----------
+   Courbes : expo.out pour entrer, ease-in pour sortir, ease-in-out pour le thème. Rien ne bouge si le système demande moins d'animations. */
+
+const EXPO_OUT = "cubic-bezier(.16, 1, .3, 1)";
+const POWER3_OUT = "cubic-bezier(.215, .61, .355, 1)";
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const slide = (el, from, to, opts) => el.animate([from, to], opts);
+const FADE_UP = [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }];
+
+// Changement de thème : un disque grandit depuis le bouton cliqué (View Transitions, 450 ms).
+function revealTheme(apply, origin) {
+  if (!document.startViewTransition || calm()) return apply();
+  const r = origin.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  document.startViewTransition(apply).ready.then(() => document.documentElement.animate(
+    { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+    { duration: 450, easing: "cubic-bezier(.65, 0, .35, 1)", pseudoElement: "::view-transition-new(root)" })).catch(() => {});
+}
+
+// Contenu d'une page : la page glisse dans le sens de la navigation, puis ses blocs montent l'un après l'autre.
+function enterView(view, dir, delay = 0) {
+  slide(view, { opacity: 0, transform: `translateX(${dir * 24}px)` }, { opacity: 1, transform: "none" }, { duration: 500, delay, easing: EXPO_OUT, fill: "backwards" });
+  [...view.children].slice(0, 8).forEach((el, i) =>
+    slide(el, ...FADE_UP, { duration: 450, delay: delay + 80 + i * 40, easing: POWER3_OUT, fill: "backwards" }));
+}
+
+// Au chargement : le rail glisse (ou monte, sur téléphone), ses icônes se suivent, la barre du haut descend.
+function intro() {
+  if (calm()) return;
+  const phone = matchMedia("(max-width: 760px)").matches, rail = document.querySelector(".rail");
+  slide(rail, phone ? { transform: "translateY(100px)" } : { opacity: 0, transform: "translateX(-24px)" }, { opacity: 1, transform: "none" }, { duration: 800, easing: EXPO_OUT });
+  rail.querySelectorAll(".rail__brand, .rail__link, .rail__plus, .rail__foot > *").forEach((el, i) =>
+    slide(el, { opacity: 0, transform: "translateX(-12px)" }, { opacity: 1, transform: "none" }, { duration: 500, delay: 200 + i * 25, easing: POWER3_OUT, fill: "backwards" }));
+  slide(document.querySelector(".topbar"), { opacity: 0, transform: "translateY(-16px)" }, { opacity: 1, transform: "none" }, { duration: 600, delay: 120, easing: EXPO_OUT, fill: "backwards" });
+  enterView(document.getElementById("view"), 1, 200);
+}
+
+const ROUTES = Object.keys(VIEWS);
+let shownRoute = null, navToken = 0;
+
+async function go() {
+  const to = route(), from = shownRoute, view = document.getElementById("view"), token = ++navToken;
+  shownRoute = to;
+  view.getAnimations({ subtree: true }).forEach(a => a.cancel());
+  if (from === null || from === to || calm()) { render(); window.scrollTo({ top: 0 }); return; }
+  const dir = Math.sign(ROUTES.indexOf(to) - ROUTES.indexOf(from));
+  const out = slide(view, { opacity: 1, transform: "none" }, { opacity: 0, transform: `translateX(${-dir * 24}px)` }, { duration: 200, easing: "cubic-bezier(.55, 0, 1, .45)", fill: "forwards" });
+  // Le délai de repli évite qu'une page masquée (onglet en arrière-plan) reste bloquée sur l'ancienne vue : le navigateur n'y fait pas avancer les animations.
+  try { await Promise.race([out.finished, new Promise(done => setTimeout(done, 400))]); } catch { return; } // une navigation plus récente a pris la main
+  if (token !== navToken) return;
+  render();
+  window.scrollTo({ top: 0 });
+  out.cancel();
+  enterView(view, dir);
+}
+
+// Pastille du rail : l'anneau de la page active glisse d'une icône à l'autre au lieu de sauter.
+function setupRailPill(nav) {
+  const pill = h("i", { class: "rail__pill", "aria-hidden": "true" });
+  nav.append(pill);
+  nav.classList.add("rail--pill");
+  let placed = false;
+  window.placeRailPill = (glide = true) => {
+    // offsetLeft/Top ignorent les transformations en cours (survol, entrée du rail) que getBoundingClientRect, lui, compterait.
+    const tile = nav.querySelector('.rail__link[aria-current="page"] .art');
+    let x = 0, y = 0, n = tile;
+    for (; n && n !== nav; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
+    if (!n) { pill.style.opacity = "0"; return; } // page rangée dans « Plus » (masquée) : la case « Plus » porte déjà l'anneau
+    pill.classList.toggle("rail__pill--glide", glide && placed && !calm());
+    Object.assign(pill.style, { opacity: "1", width: `${tile.offsetWidth}px`, height: `${tile.offsetHeight}px`, borderRadius: getComputedStyle(tile).borderRadius,
+      transform: `translate(${x}px, ${y}px)` });
+    placed = true;
+  };
+  new ResizeObserver(() => window.placeRailPill(false)).observe(nav);
+  document.fonts?.ready.then(() => window.placeRailPill(false));
+}
+
 /* ---------- rendu global ---------- */
 
 function route() {
@@ -85,8 +162,9 @@ function render(focusId) {
   });
   document.getElementById("rail-plus")?.classList.toggle("is-active", !!VIEWS[key].more);
   window.closeRailMore?.();
+  window.placeRailPill?.();
 
-  const views = { "": renderHome, chapitres: renderChapters, projets: renderProjects, panier: renderCart, broches: renderPins, arene: renderArene, succes: renderSucces, docs: renderDocs };
+  const views = { "": renderHome, chapitres: renderChapters, cours: renderCourses, projets: renderProjects, panier: renderCart, broches: renderPins, arene: renderArene, cartes: renderCards, succes: renderSucces, docs: renderDocs };
   paintXp();
   document.getElementById("view").replaceChildren(views[key]());
   if (focusId) document.querySelector(`[data-fid="${focusId}"]`)?.focus();
@@ -127,7 +205,12 @@ function setupChrome() {
     html: `<span class="rail__plus-tile">${icon("dots")}</span><span class="rail__label" aria-hidden="true">Plus</span>`,
   });
   rail.append(more, plus);
-  const setMore = open => { nav.classList.toggle("rail--more-open", open); plus.setAttribute("aria-expanded", String(open)); };
+  setupRailPill(nav);
+  const setMore = open => {
+    nav.classList.toggle("rail--more-open", open);
+    plus.setAttribute("aria-expanded", String(open));
+    if (open && !calm()) [...more.children].forEach((el, i) => slide(el, ...FADE_UP, { duration: 450, delay: 80 + i * 40, easing: POWER3_OUT, fill: "backwards" }));
+  };
   plus.onclick = () => setMore(!nav.classList.contains("rail--more-open"));
   document.addEventListener("click", e => { if (!nav.contains(e.target)) setMore(false); });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && nav.classList.contains("rail--more-open")) { setMore(false); plus.focus(); } });
@@ -143,9 +226,8 @@ function setupChrome() {
   };
   themeBtns.forEach(b => b.onclick = () => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = next;
     try { localStorage.setItem("esp32-theme", next); } catch (e) {}
-    paintTheme();
+    revealTheme(() => { document.documentElement.dataset.theme = next; paintTheme(); }, b);
   });
   paintTheme();
 
@@ -154,7 +236,7 @@ function setupChrome() {
     if (route() === "" || route() === "broches") location.hash = "#/chapitres";
     else render();
   });
-  window.addEventListener("hashchange", () => { render(); window.scrollTo({ top: 0 }); });
+  window.addEventListener("hashchange", go);
 }
 
 async function main() {
@@ -173,7 +255,9 @@ async function main() {
       "Le serveur local ne répond pas, ou un fichier de données est abîmé. Regarde /tmp/esp32-site.log puis recharge la page."));
     return;
   }
+  shownRoute = route();
   render();
+  intro();
   fetch("/api/docs").then(r => r.json()).then(d => { state.docs = d; if (route() === "docs") render(); });
 }
 

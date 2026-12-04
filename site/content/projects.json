@@ -2191,5 +2191,600 @@
       "Envoyer les trames en WebSocket binaire et les dessiner sur un canvas, avec l'échelle de temps et de tension réglable"
     ],
     "stretch": "Mesure l'enveloppe du signal d'un buzzer du kit qu'on fait vibrer, ou la sortie d'un filtre RC que tu construis avec une résistance et un condensateur : trace la réponse en fréquence en balayant le générateur de 100 Hz à 10 kHz."
-  }
+  },
+  {
+    "id": "centrale-alarme",
+    "title": "Centrale d'alarme connectée",
+    "level": 3,
+    "hours": 8,
+    "solder": "non",
+    "print3d": "non",
+    "image": "projets/centrale-alarme.webp",
+    "requires": [
+      6,
+      7,
+      12,
+      15,
+      17,
+      18,
+      20,
+      21,
+      23,
+      24,
+      25,
+      26,
+      32,
+      33
+    ],
+    "summary": "Une alarme de chambre ou d'atelier qui réunit presque tout le kit. Tu l'armes avec un code tapé sur la télécommande. Ensuite le détecteur de mouvement, l'ultrason et l'accéléromètre surveillent. Une intrusion lance un compte à rebours de 10 s, puis la sirène, l'anneau rouge et le relais. L'écran montre l'état, la température et la lumière. Une page web sur ton réseau permet d'armer et de désarmer.",
+    "parts": [
+      "ESP32-WROVER et carte d'extension GPIO",
+      "Plaque d'essai (breadboard)",
+      "Écran LCD1602 avec module I2C",
+      "Détecteur de mouvement HC-SR501 (PIR)",
+      "Capteur à ultrason HC-SR04",
+      "Accéléromètre MPU6050",
+      "Capteur DHT11 (température et humidité)",
+      "Photorésistance",
+      "Récepteur infrarouge et télécommande",
+      "Buzzer passif (le noir sans autocollant)",
+      "Anneau de 8 LED RGB",
+      "Barre de 10 LED et registre 74HC595",
+      "Relais 5 V, diode 1N4007 et LED rouge",
+      "Servomoteur SG90",
+      "2 transistors NPN S8050",
+      "Résistances : 9 × 220 Ω, 2 × 1 kΩ, 3 × 10 kΩ",
+      "Condensateur 10 µF",
+      "Fils : 14 femelle-mâle, une trentaine de mâle-mâle"
+    ],
+    "wiring": {
+      "board": "ESP32-WROVER (carte d'extension)",
+      "rows": [
+        [
+          "GPIO 13",
+          "LCD1602 et MPU6050 · SDA",
+          "i2c"
+        ],
+        [
+          "GPIO 14",
+          "LCD1602 et MPU6050 · SCL",
+          "clk"
+        ],
+        [
+          "GPIO 27",
+          "PIR HC-SR501 · OUT",
+          "data"
+        ],
+        [
+          "GPIO 34",
+          "Photorésistance (pont avec 10 kΩ vers GND)",
+          "data"
+        ],
+        [
+          "GPIO 32",
+          "HC-SR04 · Trig",
+          "data"
+        ],
+        [
+          "GPIO 33",
+          "HC-SR04 · Echo",
+          "data"
+        ],
+        [
+          "GPIO 35",
+          "Récepteur infrarouge · OUT (10 kΩ vers 3V3)",
+          "data"
+        ],
+        [
+          "GPIO 18",
+          "DHT11 · DATA (10 kΩ vers 3V3)",
+          "data"
+        ],
+        [
+          "GPIO 19",
+          "Buzzer · 1 kΩ vers la base du S8050",
+          "data"
+        ],
+        [
+          "GPIO 23",
+          "Anneau 8 LED · DIN",
+          "data"
+        ],
+        [
+          "GPIO 25",
+          "Relais · 1 kΩ vers la base du S8050",
+          "data"
+        ],
+        [
+          "GPIO 26",
+          "Servo SG90 · signal (orange)",
+          "data"
+        ],
+        [
+          "GPIO 4",
+          "74HC595 · DS (broche 14)",
+          "data"
+        ],
+        [
+          "GPIO 21",
+          "74HC595 · ST_CP (broche 12)",
+          "clk"
+        ],
+        [
+          "GPIO 22",
+          "74HC595 · SH_CP (broche 11)",
+          "clk"
+        ],
+        [
+          "5V",
+          "LCD, PIR, HC-SR04, anneau, servo, buzzer, bobine du relais",
+          "pwr"
+        ],
+        [
+          "3V3",
+          "DHT11, récepteur IR, MPU6050, 74HC595, photorésistance",
+          "pwr"
+        ],
+        [
+          "GND",
+          "Toutes les masses, reliées entre elles",
+          "gnd"
+        ]
+      ],
+      "note": "Ces broches évitent celles du démarrage (0, 2, 5, 12, 15), de la mémoire flash (6 à 11) et de la PSRAM (16, 17). La photorésistance est sur GPIO 34 (ADC1) car l'ADC2 ne marche plus quand le Wi-Fi est allumé. GPIO 35 n'a pas de résistance interne : la 10 kΩ du récepteur infrarouge est obligatoire."
+    },
+    "software": [
+      {
+        "name": "Arduino IDE 2 et le cœur esp32 d'Espressif",
+        "url": "https://docs.espressif.com/projects/arduino-esp32/en/latest/installing.html",
+        "note": "Carte à choisir : ESP32 Wrover Module. Déjà installé si tu as fait les chapitres."
+      },
+      {
+        "name": "LiquidCrystal I2C",
+        "url": "https://github.com/johnrickman/LiquidCrystal_I2C",
+        "note": "Gestionnaire de bibliothèques de l'IDE, ou le zip du dossier Libraries du kit (chapitre 20)."
+      },
+      {
+        "name": "Freenove WS2812 Lib for ESP32",
+        "url": "https://github.com/Freenove/Freenove_WS2812_Lib_for_ESP32",
+        "note": "Pour l'anneau de LED. Dans le gestionnaire de bibliothèques, ou dans le dossier Libraries du kit (chapitre 6)."
+      },
+      {
+        "name": "Freenove IR Lib for ESP32",
+        "url": "https://github.com/Freenove/Freenove_IR_Lib_for_ESP32",
+        "note": "Le zip est dans le dossier Libraries du kit : Croquis, Inclure une bibliothèque, Ajouter la bibliothèque .ZIP (chapitre 23)."
+      },
+      {
+        "name": "DHT sensor library for ESPx",
+        "url": "https://github.com/beegee-tokyo/DHTesp",
+        "note": "Zip du dossier Libraries du kit, ou gestionnaire de bibliothèques (chapitre 24)."
+      },
+      {
+        "name": "MPU6050_tockn",
+        "url": "https://github.com/Tockn/MPU6050_tockn",
+        "note": "Zip du dossier Libraries du kit, ou gestionnaire de bibliothèques (chapitre 26)."
+      },
+      {
+        "name": "ESP32Servo",
+        "url": "https://github.com/madhephaestus/ESP32Servo",
+        "note": "Gestionnaire de bibliothèques de l'IDE (chapitre 18)."
+      }
+    ],
+    "schemas": [
+      "projet_centrale_alarme_plan.png",
+      "projet_centrale_alarme_schema.png"
+    ],
+    "code": "Projets/centrale_alarme",
+    "spec": [
+      {
+        "title": "Le besoin",
+        "items": [
+          "Surveiller une pièce (chambre, atelier) et prévenir d'une intrusion par le son et la lumière.",
+          "Construire avec les seules pièces du kit Freenove Ultimate Starter Kit pour ESP32-WROVER, sans soudure ni achat.",
+          "Réutiliser un maximum de composants vus dans les chapitres, chacun avec un rôle utile."
+        ]
+      },
+      {
+        "title": "Ce que la centrale doit faire",
+        "items": [
+          "F1. Cinq états : désarmé, armement, armé, alerte, alarme. Un seul code à 4 chiffres arme et désarme.",
+          "F2. Le code se tape sur la télécommande infrarouge. Chaque chiffre fait un bip et s'affiche en étoile sur l'écran.",
+          "F3. Après un bon code, 10 s pour sortir (armement), puis la centrale est armée et le verrou (servo) se ferme.",
+          "F4. Armée, elle détecte : un mouvement (PIR), un objet à moins de 50 cm (ultrason, deux mesures de suite), un choc ou un déplacement du boîtier de plus de 0,25 g (MPU6050).",
+          "F5. Une détection lance l'alerte : 10 s pour taper le code, avec un bip et la barre de LED qui se vide.",
+          "F6. Sans code à temps : alarme. Sirène modulée sur le buzzer, anneau rouge clignotant, relais fermé (LED rouge allumée). Elle dure jusqu'au bon code.",
+          "F7. Cinq mauvais codes de suite bloquent la saisie 60 s.",
+          "F8. Au repos, l'écran alterne température et humidité, luminosité, adresse IP. La barre de LED montre la distance devant l'ultrason.",
+          "F9. Page web sur le réseau local : état, mesures, bouton armer, désarmement avec le code.",
+          "F10. Sans Wi-Fi ou sans une pièce, la centrale marche quand même avec ce qui est branché. Le moniteur série liste au démarrage les pièces trouvées."
+        ]
+      },
+      {
+        "title": "Contraintes",
+        "items": [
+          "Alimentation par le câble USB (5 V). Pile 9 V sur la carte d'extension seulement si l'ESP32 redémarre quand le servo bouge.",
+          "Logique en 3,3 V. Les modules 5 V (LCD, PIR, ultrason) sont ceux que Freenove relie directement dans les chapitres.",
+          "Une broche par fonction, aucune broche de démarrage, de flash ou de PSRAM. Entrée analogique sur l'ADC1 pour cohabiter avec le Wi-Fi.",
+          "Le relais commute une LED et pas le moteur : sur l'USB, le moteur ferait chuter la tension.",
+          "Tous les réglages (broches, délais, seuils, angles du servo, codes des touches) sont dans config.h. Le Wi-Fi et le code de l'alarme vont dans secrets.h, jamais dans le code partagé.",
+          "Boucle principale sans delay() : l'écran, la sirène et la page web restent réactifs pendant les comptes à rebours."
+        ]
+      },
+      {
+        "title": "Hors périmètre",
+        "items": [
+          "Ce n'est pas une vraie alarme de sécurité : pas de batterie de secours, pas de sirène forte, pas d'alerte sur le téléphone.",
+          "Pas de HTTPS : le code circule en clair sur ton réseau local. Ne mets pas ce montage sur Internet.",
+          "Pas de clavier à membrane (8 broches de plus), pas de caméra, pas de carte SD."
+        ]
+      },
+      {
+        "title": "Recette : les contrôles à réussir",
+        "items": [
+          "R1. Au démarrage, le moniteur série (115200 bauds) affiche « oui » ou une mesure pour chaque pièce branchée.",
+          "R2. Une touche de la télécommande affiche son code dans le moniteur série, et le chiffre fait un bip.",
+          "R3. Bon code : anneau orange, barre qui se vide en 10 s, puis point rouge qui tourne et servo fermé.",
+          "R4. Armée : passer la main devant l'ultrason, bouger devant le PIR ou taper sur la table déclenche l'alerte (anneau orange clignotant).",
+          "R5. Sans code en 10 s : sirène, anneau rouge clignotant, LED du relais allumée. Le bon code arrête tout et rouvre le servo.",
+          "R6. Cinq mauvais codes : l'écran affiche « Trop d'essais » et les touches ne répondent plus pendant 60 s.",
+          "R7. La page web montre le même état que l'écran à 1 s près. Le bouton armer et le désarmement par code marchent.",
+          "R8. Wi-Fi coupé : l'alarme continue de marcher à la télécommande."
+        ]
+      }
+    ],
+    "steps": [
+      "Prépare la plaque : déplace la carte d'extension tout à gauche, broches dans les colonnes 1 à 20 comme sur le plan (l'ESP32 dépasse de la plaque). Vérifie au multimètre 3,3 V sur le rail du haut et 5 V sur celui du bas. Contrôle : la LED d'alimentation de la carte s'allume.",
+      "Installe les bibliothèques, copie config.h et laisse les identifiants Wi-Fi vides pour l'instant. Téléverse le sketch sans rien câbler. Contrôle : le moniteur série affiche la liste des pièces, toutes absentes, sans redémarrage.",
+      "Câble le bus I2C : LCD1602 en 5 V et MPU6050 en 3,3 V sur GPIO 13 et 14. Contrôle : l'écran affiche « Desarme » et le moniteur série indique LCD et MPU6050 « oui ». Si l'écran est vide, tourne le petit potentiomètre bleu au dos.",
+      "Câble les capteurs d'ambiance : DHT11 et récepteur infrarouge avec leurs résistances de 10 kΩ, photorésistance sur GPIO 34. Contrôle : l'écran alterne température et lumière, et chaque touche de la télécommande affiche son code. Note les codes s'ils diffèrent de config.h.",
+      "Câble les détecteurs : PIR, HC-SR04 sur des fils femelle-mâle orientés vers la porte. Contrôle : la ligne d'état du moniteur série passe à PIR 1 quand tu bouges et la distance suit ta main.",
+      "Câble le 74HC595 et la barre de LED, puis l'anneau de LED. Contrôle : au repos, la barre s'allume de gauche à droite quand ta main approche de l'ultrason, et l'anneau est vert. Si la barre reste éteinte, retourne-la.",
+      "Câble les sorties de puissance : étage buzzer, étage relais avec sa diode, servo et condensateur de 10 µF. Contrôle : tape le code 1234, le servo tourne, puis provoque une alarme : sirène et LED du relais.",
+      "Crée secrets.h avec ton Wi-Fi et ton code (WIFI_SSID, WIFI_PASSWORD, CODE_ALARME) et téléverse. Contrôle : l'adresse IP s'affiche sur l'écran, la page web arme et désarme. Passe ensuite la liste de recette du cahier des charges."
+    ],
+    "stretch": "Branche le moteur du chapitre 17 sur le relais, alimenté par la pile 9 V et pas par l'USB. Ajoute une détection quand quelqu'un allume la lumière (saut brusque de la photorésistance). Coupe la sirène toute seule après 3 minutes, comme les vraies alarmes."
+  },
+  {
+    "id": "combat-aerien",
+    "title": "Manette à inclinaison et combat aérien",
+    "level": 3,
+    "hours": 6,
+    "solder": "non",
+    "print3d": "non",
+    "image": "projets/combat-aerien.webp",
+    "requires": [
+      1,
+      2,
+      26,
+      27,
+      32
+    ],
+    "summary": "Tu construis une manette sans fil qu'on pilote en inclinant la plaque, puis tu joues avec à un jeu de combat aérien en 3D, sur ton ordinateur. Le MPU6050 mesure l'inclinaison, et le bouton BOOT de la carte sert à tirer. L'ESP32 se présente en Bluetooth comme une vraie manette : l'ordinateur la reconnaît sans pilote. Le jeu s'ouvre dans Chrome depuis le site : ton avion de dos au coucher du soleil, des chasseurs ennemis qui arrivent de l'horizon, et les commandes viennent de la manette.",
+    "parts": [
+      "ESP32-WROVER et carte d'extension GPIO",
+      "Plaque d'essai (breadboard)",
+      "Accéléromètre et gyroscope MPU6050",
+      "Jusqu'à 4 boutons poussoirs (facultatifs : le bouton BOOT de la carte suffit pour tirer)",
+      "LED verte et résistance de 220 Ω",
+      "Fils mâle-mâle",
+      "Batterie USB (facultative, pour jouer sans câble)",
+      "Un ordinateur avec Bluetooth et Chrome"
+    ],
+    "wiring": {
+      "board": "ESP32-WROVER (carte d'extension)",
+      "rows": [
+        [
+          "GPIO 13",
+          "MPU6050 · SDA",
+          "i2c"
+        ],
+        [
+          "GPIO 14",
+          "MPU6050 · SCL",
+          "clk"
+        ],
+        [
+          "GPIO 23",
+          "Bouton A (facultatif, comme BOOT), autre patte au GND",
+          "data"
+        ],
+        [
+          "GPIO 22",
+          "Bouton B (bouton 2), autre patte au GND",
+          "data"
+        ],
+        [
+          "GPIO 21",
+          "Bouton C (bouton 3), autre patte au GND",
+          "data"
+        ],
+        [
+          "GPIO 19",
+          "Bouton D (bouton 4), autre patte au GND",
+          "data"
+        ],
+        [
+          "GPIO 18",
+          "LED d'état · 220 Ω puis LED vers GND",
+          "data"
+        ],
+        [
+          "3V3",
+          "MPU6050 VCC",
+          "pwr"
+        ],
+        [
+          "GND",
+          "MPU6050, boutons, LED",
+          "gnd"
+        ]
+      ],
+      "note": "Le tir se fait avec le bouton BOOT de la carte, déjà soudé : les boutons A à D sont facultatifs. Ces broches évitent celles du démarrage (0, 2, 5, 12, 15), de la mémoire flash (6 à 11) et de la PSRAM (16, 17). Laisse GPIO 12 libre : s'il est relié à 3,3 V au démarrage, l'ESP32 ne sait plus lire sa mémoire flash. Les boutons n'ont pas besoin de résistance : le sketch active la résistance de tirage interne."
+    },
+    "software": [
+      {
+        "name": "Arduino IDE 2 et le cœur esp32 d'Espressif (version 3)",
+        "url": "https://docs.espressif.com/projects/arduino-esp32/en/latest/installing.html",
+        "note": "Carte à choisir : ESP32 Wrover Module. Les bibliothèques BLE, WiFi, WebServer et Wire sont incluses dans le cœur : rien d'autre à installer. Le jeu tourne dans Chrome."
+      }
+    ],
+    "schemas": [
+      "projet_manette_inclinaison_plan.png",
+      "projet_manette_inclinaison_schema.png"
+    ],
+    "code": "Projets/combat_aerien",
+    "spec": [
+      {
+        "title": "Le besoin",
+        "items": [
+          "Piloter un jeu de combat aérien en inclinant une manette sans fil que tu as construite.",
+          "Jouer sur l'ordinateur, sans installer de logiciel : la manette est reconnue comme une manette standard, le jeu s'ouvre dans Chrome.",
+          "Construire avec les seules pièces du kit, sans soudure ni achat."
+        ]
+      },
+      {
+        "title": "La manette (sketch manette_ble)",
+        "items": [
+          "M1. Inclinaison gauche-droite et avant-arrière : axes X et Y, de −127 à 127, à fond vers 35°.",
+          "M2. Zone morte de 3° autour du neutre : la manette posée ne bouge pas l'avion.",
+          "M3. Bouton BOOT de la carte ou bouton A câblé : bouton 1 (le tir). Boutons B, C, D câblés : boutons 2 à 4. Aucun joystick.",
+          "M4. Au démarrage, la position tenue pendant 2 s devient le neutre. Bouton D tenu 1 s : nouveau neutre.",
+          "M5. Bluetooth basse consommation (BLE HID), appairage sans code, reconnexion automatique.",
+          "M6. LED : rapide pendant le calibrage, lente en attente d'appairage, fixe une fois connectée.",
+          "M7. Moniteur série : angles, axes et boutons 5 fois par seconde, pour régler sans jeu."
+        ]
+      },
+      {
+        "title": "Le jeu (dossier web)",
+        "items": [
+          "J1. Le jeu s'ouvre dans Chrome à l'adresse /combat/combat.html du site. Le navigateur lit la manette : axes X et Y pour l'avion, bouton 1 (BOOT ou A) pour tirer, 2 (B) pour la bombe, 3 (C) pour la pause. Flèches, Espace, B et P font la même chose au clavier.",
+          "J2. La page dessine la scène en perspective : ciel de coucher de soleil, montagnes, mer, avion vu de dos, viseur au loin.",
+          "J3. Bouton A tenu : deux canons, un coup toutes les 0,18 s. Bouton A lance aussi la partie.",
+          "J4. Des avions ennemis arrivent de l'horizon vers toi et tirent à l'endroit où tu es. Chaque avion abattu rapporte 100 points. Trois vies.",
+          "J5. Bouton B : une bombe détruit tous les ennemis et leurs tirs. Deux au départ, une de plus tous les 10 avions abattus, trois au maximum.",
+          "J6. Bouton C : pause. Bouton D tenu 1 s : la manette reprend le neutre.",
+          "J7. La difficulté monte pendant 2 minutes (plus d'ennemis, plus rapides, tirs plus fréquents), puis se stabilise. Le record reste jusqu'à la fermeture de la page."
+        ]
+      },
+      {
+        "title": "Contraintes",
+        "items": [
+          "Le calcul de l'inclinaison (angles, filtre, zone morte) est dans logique.h, testé sur l'ordinateur sans carte. Tous les réglages (broches, angle maximal, sens des axes) sont dans config.h.",
+          "Le MPU6050 est enfiché dans la plaque : s'il pendait au bout de fils, il ne suivrait pas la manette. La boucle n'utilise pas delay() : un rapport toutes les 10 ms au plus, envoyé seulement s'il a changé.",
+          "La logique du jeu est dans web/jeu.js, sans rien de propre à la page : on la teste avec node web/test_jeu.js.",
+          "Les quatre images du jeu (décor, avion du joueur, avion ennemi, explosion) viennent de Google Flow. Elles pèsent 40 Ko en tout et sont rangées dans assets/. Sans elles, la page dessine des formes simples.",
+          "Le sketch Bluetooth occupe 86 % de la flash : il reste peu de place pour y ajouter autre chose.",
+          "Un seul joueur, une seule manette lue à la fois."
+        ]
+      },
+      {
+        "title": "Hors périmètre",
+        "items": [
+          "Pas de lacet (rotation à plat) : il faudrait un magnétomètre, absent du MPU6050.",
+          "Certains jeux natifs du Mac n'acceptent que les manettes Xbox ou PlayStation. Les jeux du navigateur et la plupart des jeux Steam acceptent une manette générique.",
+          "Pas de vraie 3D (Three.js) : la bibliothèque pèse environ 600 Ko, elle ne tient pas dans la flash avec le sketch, et le Wi-Fi de l'ESP32 n'a pas internet pour la charger. La perspective est dessinée à la main sur un canevas 2D.",
+          "Pas de multijoueur : il faudrait un second avion et une seconde manette.",
+          "Pas de sauvegarde du record : il est remis à zéro quand tu fermes la page.",
+          "Pas de joystick : le tir et la bombe passent par les boutons, la direction par l'inclinaison."
+        ]
+      },
+      {
+        "title": "Recette de la manette",
+        "items": [
+          "RM1. Le moniteur série (115200 bauds) affiche « MPU6050 : oui » et la valeur du neutre.",
+          "RM2. Posée à plat après le calibrage, X et Y restent à 0. Inclinée de 35° ou plus, l'axe vaut ±127.",
+          "RM3. Le bouton BOOT (et chaque bouton câblé) allume son chiffre dans la ligne « boutons » du moniteur série.",
+          "RM4. « Manette ESP32 » apparaît dans les réglages Bluetooth et la LED devient fixe une fois connectée.",
+          "RM5. Dans le testeur de manette, incliner à droite pousse l'axe X à droite et incliner vers l'avant bouge l'axe Y.",
+          "RM6. Éteinte puis rallumée, la manette se reconnecte seule à l'ordinateur."
+        ]
+      },
+      {
+        "title": "Recette du jeu",
+        "items": [
+          "RJ1. La page /combat/combat.html s'ouvre et affiche « COMBAT AÉRIEN ». Après un appui sur un bouton de la manette, le bas de l'écran indique « Manette : Manette ESP32 ».",
+          "RJ2. Plaque à plat, l'avion ne bouge pas. Incliner à droite pousse l'avion à droite, incliner vers l'avant le monte (sinon change SENS_X, SENS_Y ou ECHANGER_AXES dans config.h de manette_ble).",
+          "RJ3. BOOT (ou A) lance la partie et tire, B lance une bombe, C met en pause et reprend.",
+          "RJ4. Avion touché trois fois : « AVION ABATTU », puis A relance la partie avec le même record.",
+          "RJ5. Manette éteinte puis rallumée : un appui sur un bouton et le jeu la reprend, sans recharger la page."
+        ]
+      }
+    ],
+    "steps": [
+      "Ouvre le sketch manette_ble (dans le dossier combat_aerien), carte ESP32 Wrover Module, et téléverse sans rien câbler. Contrôle : le moniteur série (115200 bauds) affiche « MPU6050 : ABSENT » puis « Prête ».",
+      "Câble la LED d'état : GPIO 18, résistance de 220 Ω, LED (longue patte côté résistance), GND. Contrôle : la LED clignote une fois par seconde, la manette attend l'appairage.",
+      "Enfiche le MPU6050 dans la plaque et relie VCC au 3,3 V, GND, SCL à GPIO 14 et SDA à GPIO 13. Appuie sur le bouton EN de la carte en tenant la plaque immobile. Contrôle : « MPU6050 : oui », et quand tu inclines la plaque, roulis et tangage changent dans le moniteur, puis X ou Y montent jusqu'à ±127.",
+      "Teste le tir : appuie sur le bouton BOOT de la carte (à côté de la prise USB). Contrôle : le premier chiffre de « boutons » passe à 1 dans le moniteur série. Si tu veux d'autres boutons, pose-les à cheval sur la rigole, une patte sur GPIO 23 (A), 22 (B), 21 (C) ou 19 (D) et la patte en diagonale au GND.",
+      "Appaire la manette. Sur le Mac : Réglages Système, Bluetooth, « Manette ESP32 », Se connecter. Sur Windows : Paramètres, Bluetooth et appareils. Contrôle : la LED reste allumée et le moniteur écrit « Connectée ».",
+      "Ouvre le testeur de manette des liens utiles dans Chrome et appuie sur un bouton pour qu'il la détecte. Contrôle : incliner à droite pousse le premier axe à droite. Sinon, change SENS_X, SENS_Y ou ECHANGER_AXES dans config.h et téléverse. ANGLE_MAX règle la sensibilité.",
+      "Joue. Garde la manette connectée, ouvre http://127.0.0.1:8743/combat/combat.html dans Chrome (le site doit tourner) et appuie sur un bouton : le bas de l'écran indique « Manette : Manette ESP32 ». Tiens la manette dans ta position de jeu : appuie sur EN pour reprendre le neutre. BOOT lance la partie et tire, B lance une bombe, C met en pause. Contrôle : le score monte de 100 par ennemi, trois vies, puis « AVION ABATTU » et A relance. Avec une batterie USB, tu joues sans câble."
+    ],
+    "stretch": "Ajoute un mode souris à la manette : un second rapport HID où l'inclinaison déplace le curseur. Remplace le filtre complémentaire par un filtre de Madgwick et compare les deux courbes dans le traceur série de l'IDE. Change l'ambiance du jeu : refais le décor et les avions sur Google Flow (nuit, désert, ville) et remplace les fichiers de assets/. Fais apparaître des ennemis plus gros qui demandent plusieurs coups, sauvegarde le record dans le navigateur (localStorage), ou passe à deux joueurs avec une seconde manette.",
+    "links": [
+      {
+        "url": "/combat/combat.html",
+        "label": "Combat aérien, le jeu piloté par la manette (à ouvrir dans Chrome)"
+      },
+      {
+        "url": "https://hardwaretester.com/gamepad",
+        "label": "Testeur de manette en ligne (à ouvrir dans Chrome)"
+      },
+      {
+        "url": "https://github.com/espressif/arduino-esp32/tree/master/libraries/BLE/examples/Server_Gamepad",
+        "label": "Exemple Server_Gamepad d'Espressif, base du code Bluetooth"
+      },
+      {
+        "url": "https://github.com/espressif/arduino-esp32/tree/master/libraries/WebServer/examples/HelloServer",
+        "label": "Exemple HelloServer d'Espressif, base du serveur web"
+      }
+    ]
+  },
+{
+  "id": "station-meteo-connectee",
+  "title": "Station météo connectée (BME280, lumière, pluie, vent)",
+  "level": 2,
+  "hours": 6,
+  "solder": "non",
+  "print3d": "non",
+  "image": "projets/station-meteo-connectee.webp",
+  "real": "projets/station-meteo-connectee.webp",
+  "video": {
+    "id": "KXE5tlrLvTo",
+    "title": "Fabrique ta propre STATION MÉTÉO connectée ! FT @lesfrerespoulain",
+    "channel": "DÉCLIC",
+    "date": "20 oct. 2025",
+    "duration": "16:43",
+    "views": "80 k vues"
+  },
+  "board": "ESP32-WROOM, la tienne.",
+  "requires": [
+    9,
+    24,
+    32,
+    33
+  ],
+  "summary": "La station de la vidéo, montée en deux temps sur ton ESP32-WROOM. Maintenant : lumière, pluie, température et humidité (DHT11 du kit) sur une page web. À la livraison : BME280 (pression) et anémomètre.",
+  "parts": [
+    "ESP32-WROOM",
+    "BH1750 (lumière) · reçu",
+    "Capteur de pluie · reçu",
+    "DHT11 du kit Freenove et résistance 10 kΩ",
+    "2 mini plaques d'essai et câbles Dupont · reçus",
+    "Boîte étanche IP65 · reçue",
+    "BME280 · à recevoir",
+    "Anémomètre WH-SP-WS01 · à recevoir"
+  ],
+  "wiring": {
+    "board": "ESP32-WROOM",
+    "rows": [
+      [
+        "GPIO 21",
+        "BH1750 (puis BME280) · SDA",
+        "i2c"
+      ],
+      [
+        "GPIO 22",
+        "BH1750 (puis BME280) · SCL",
+        "clk"
+      ],
+      [
+        "GPIO 4",
+        "DHT11 · DATA (10 kΩ vers 3V3)",
+        "data"
+      ],
+      [
+        "GPIO 34",
+        "Capteur de pluie · AO",
+        "data"
+      ],
+      [
+        "GPIO 27",
+        "Capteur de pluie · DO",
+        "data"
+      ],
+      [
+        "GPIO 33",
+        "Anémomètre · un fil du contact (l'autre à GND) · à la livraison",
+        "data"
+      ],
+      [
+        "3V3",
+        "BH1750, module de pluie, DHT11 (puis BME280) · VCC",
+        "pwr"
+      ],
+      [
+        "GND",
+        "Toutes les masses",
+        "gnd"
+      ]
+    ],
+    "note": "La carte ESP32 est trop large pour une seule mini plaque de 170 points : mets-en deux côte à côte, une sous chaque rangée de broches, ou prends la grande plaque du kit. Alimente le module de pluie en 3V3, jamais en 5V, pour que AO reste dans la plage de l'ESP32."
+  },
+  "schemas": [
+    "projet_station_meteo_connectee_plan.png"
+  ],
+  "code": "Projets/station_meteo_connectee",
+  "software": [
+    {
+      "name": "Arduino IDE 2 et le cœur esp32",
+      "url": "https://docs.espressif.com/projects/arduino-esp32/en/latest/installing.html",
+      "note": "Carte à choisir : ESP32 Dev Module. Librairie : DHT sensor library for ESPx (fournie dans le kit, C/Libraries). Copie secrets.exemple.h en secrets.h pour le Wi-Fi."
+    }
+  ],
+  "buy": [
+    {
+      "asin": "B0CHM7R8YM",
+      "qty": 1,
+      "note": "Reçu."
+    },
+    {
+      "asin": "B0D44NZMSW",
+      "qty": 1,
+      "note": "Reçu."
+    },
+    {
+      "asin": "B0DQPBGZ75",
+      "qty": 1,
+      "note": "Reçue."
+    },
+    {
+      "asin": "B01JD5WCG2",
+      "qty": 1,
+      "note": "Reçus."
+    },
+    {
+      "asin": "B01MSTV3EJ",
+      "qty": 1,
+      "note": "Reçues."
+    },
+    {
+      "asin": "B07NYXVVXQ",
+      "qty": 1,
+      "note": "En attente de livraison."
+    },
+    {
+      "asin": "B0CTLQ5TBF",
+      "qty": 1,
+      "note": "En attente de livraison."
+    }
+  ],
+  "links": [
+    {
+      "label": "La vidéo sur YouTube",
+      "url": "https://youtu.be/KXE5tlrLvTo"
+    }
+  ],
+  "steps": [
+    "MAINTENANT · Poser l'ESP32 sur deux mini plaques et relier 3V3 et GND à un rail commun, carte débranchée",
+    "MAINTENANT · Câbler le BH1750 : VCC 3V3, GND, SDA 21, SCL 22 (ADDR libre ou à GND)",
+    "MAINTENANT · Câbler le module de pluie : VCC 3V3, GND, AO 34, DO 27, puis la plaque de détection sur le module",
+    "MAINTENANT · Câbler le DHT11 du kit : DATA sur GPIO 4 avec la 10 kΩ vers 3V3",
+    "MAINTENANT · Copier secrets.exemple.h en secrets.h, téléverser station_meteo_connectee.ino et ouvrir le moniteur série à 115200 bauds",
+    "MAINTENANT · Tester : cacher le BH1750, poser une goutte d'eau sur la plaque de pluie, régler la vis du seuil, puis ouvrir l'adresse affichée depuis le téléphone",
+    "À LA LIVRAISON · Ajouter le BME280 sur le même bus I2C (21 et 22) ; le sketch devra alors le lire (librairie Adafruit BME280)",
+    "À LA LIVRAISON · Brancher l'anémomètre entre GPIO 33 et GND (repérer les deux fils du contact au multimètre) ; le sketch compte déjà ses impulsions",
+    "ENSUITE · Monter le tout dans la boîte IP65 : plaque de pluie dehors, BH1750 sous le couvercle transparent, BME280 à l'abri avec une aération, passages de câbles étanchés"
+  ],
+  "stretch": "Envoyer les mesures vers Home Assistant et prévenir dès les premières gouttes."
+}
 ]

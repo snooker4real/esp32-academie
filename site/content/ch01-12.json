@@ -50,7 +50,14 @@
     "answer": 1,
     "why": "Sur l'ESP32, le niveau haut vaut environ 3,3 V (et non 5 V comme sur un Arduino Uno)."
    }
-  ]
+  ],
+  "predict": {
+   "ask": "Quel courant traverse la LED rouge en série avec la résistance de 220 Ω, sortie à 3,3 V ?",
+   "unit": "mA",
+   "hint": "Loi des mailles : 3,3 V = R·I + Vf. Prends Vf ≈ 2,0 V pour une LED rouge.",
+   "measure": "Un fil relie le point entre la résistance et la LED au GPIO 34. Affiche analogReadMilliVolts(34) : c'est Vf, la tension de la LED. Calcule I = (3300 − Vf) / 220, en mA.",
+   "answer": "(3,3 − 2,0) / 220 ≈ 5,9 mA. Les écarts viennent de la vraie Vf (1,8 à 2,2 V selon la LED), du GPIO qui sort un peu moins de 3,3 V quand il débite, des 5 % de la résistance et de l'ADC (± 50 mV environ)."
+  }
  },
  "2": {
   "parts": [
@@ -211,7 +218,14 @@
     "answer": 1,
     "why": "La fréquence compte les cycles par seconde ; le rapport cyclique règle la part de chaque cycle à l'état haut."
    }
-  ]
+  ],
+  "predict": {
+   "ask": "Une PWM à 25 % (5 kHz, 8 bits, ledcWrite à 64) traverse un filtre 10 kΩ + 10 µF. Quelle tension lis-tu sur le condensateur ?",
+   "unit": "V",
+   "hint": "Valeur moyenne d'une PWM : α·3,3 V. Le filtre coupe à fc = 1/(2πRC) ≈ 1,6 Hz, bien en dessous des 5 kHz : il ne garde que la moyenne.",
+   "measure": "GPIO 13 → 10 kΩ → point milieu → condensateur 10 µF → GND (bande « − » vers GND). Dans setup, écris ledcAttach(13, 5000, 8) puis ledcWrite(13, 64). Relie le point milieu au GPIO 34 et affiche analogReadMilliVolts(34) chaque seconde. Attends 0,5 s (5τ) avant la première lecture.",
+   "answer": "0,25 × 3,3 ≈ 0,83 V. L'ondulation résiduelle vaut environ α(1 − α)·3,3 V·T/τ ≈ 1 mV : invisible. Écarts : niveau haut réel du GPIO et décalage de l'ADC. La tolérance du condensateur change le temps de montée, pas la valeur finale."
+  }
  },
  "5": {
   "parts": [
@@ -421,7 +435,14 @@
     "answer": 2,
     "why": "Sans horloge partagée, les deux côtés doivent compter à la même vitesse (ici 115200 bauds)."
    }
-  ]
+  ],
+  "predict": {
+   "ask": "Combien de temps faut-il pour envoyer 100 caractères à 115200 bauds ?",
+   "unit": "ms",
+   "hint": "Chaque caractère occupe 10 bits sur la ligne : un bit de start, 8 bits de données, un bit de stop.",
+   "measure": "uint32_t t = micros(); Serial.print(texte); Serial.flush(); uint32_t d = micros() - t; Serial.println(d / 1000.0); avec un texte de 100 caractères. Serial.flush() attend que le dernier bit soit parti.",
+   "answer": "100 × 10 / 115200 ≈ 8,7 ms. Sans Serial.flush(), tu mesures seulement la copie dans le tampon d'envoi : quelques dizaines de µs. C'est pour ça qu'un print ne ralentit loop() que quand le tampon est plein."
+  }
  },
  "9": {
   "parts": [
@@ -473,7 +494,14 @@
     "answer": 1,
     "why": "128 sur 255, c'est à peu près la moitié de 3,3 V, soit environ 1,65 V."
    }
-  ]
+  ],
+  "predict": {
+   "ask": "Après dacWrite(25, 100), quelle tension sort sur le GPIO 25 ?",
+   "unit": "V",
+   "hint": "Le DAC fait 8 bits : V = 3,3 × valeur / 255.",
+   "measure": "Un fil relie le GPIO 25 au GPIO 34. Affiche analogReadMilliVolts(34).",
+   "answer": "3,3 × 100 / 255 ≈ 1,29 V. Le DAC et l'ADC ont chacun un décalage de quelques dizaines de mV : 2 à 5 % d'écart, c'est normal."
+  }
  },
  "10": {
   "parts": [
@@ -580,7 +608,14 @@
     "answer": 0,
     "why": "Selon sa position, le curseur donne n'importe quelle tension entre 0 et 3,3 V."
    }
-  ]
+  ],
+  "predict": {
+   "ask": "Tourne le potentiomètre jusqu'à lire 1000 mV avec analogReadMilliVolts. Quelle valeur brute analogRead donne-t-il au même moment ?",
+   "unit": "points",
+   "hint": "En théorie, l'ADC 12 bits fait correspondre 0 à 3,3 V à 0 à 4095 : valeur = 4095 × V / 3,3.",
+   "measure": "Sur la broche du potentiomètre, affiche les deux lectures côte à côte : analogReadMilliVolts(broche) et analogRead(broche). Règle à 1000 mV, puis note la valeur brute.",
+   "answer": "Le calcul idéal donne 1241. L'ADC de l'ESP32 ne voit presque rien sous 0,1 V et sature vers 3,1 V : sa courbe est décalée et un peu courbée. Tu liras souvent quelques dizaines à une centaine de points de moins. analogReadMilliVolts applique la calibration d'usine : préfère-le pour mesurer une tension."
+  }
  },
  "12": {
   "parts": [

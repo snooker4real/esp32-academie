@@ -401,5 +401,47 @@
       "rating": "4,2 ★ · 47 avis"
     },
     "note": "Le plus économique des modules NEO-6M. Les notes sont moyennes : prends le lot de 3 si tu veux de la marge."
+  },
+  "B0CHM7R8YM": {
+    "name": "BH1750FVI, capteur de lumière, lot de 3, ARCELI",
+    "price": "10,99 €",
+    "rating": "4,6 ★ · 38 avis",
+    "img": "71kjCBCoIQL"
+  },
+  "B0D44NZMSW": {
+    "name": "Modules capteur de pluie, lot de 9",
+    "price": "9,99 €",
+    "rating": "3,4 ★ · 13 avis",
+    "img": "71pw4uBV8mL"
+  },
+  "B0DQPBGZ75": {
+    "name": "Boîte étanche IP65 150 × 150 × 90 mm, couvercle transparent",
+    "price": "12,49 €",
+    "rating": "4,5 ★ · 59 avis",
+    "img": "514roLexogL"
+  },
+  "B01JD5WCG2": {
+    "name": "Câbles Dupont, lot de 120, ELEGOO",
+    "price": "8,99 €",
+    "rating": "4,7 ★ · 2,8 k avis",
+    "img": "81lyrrBqMIL"
+  },
+  "B01MSTV3EJ": {
+    "name": "Mini plaques d'essai 170 points, lot de 6",
+    "price": "6,99 €",
+    "rating": "4,1 ★ · 27 avis",
+    "img": "711GyxzWCAL"
+  },
+  "B07NYXVVXQ": {
+    "name": "BME280 température, humidité, pression, Waveshare",
+    "price": "18,23 €",
+    "rating": "4,4 ★ · 93 avis",
+    "img": "61k9m61jawL"
+  },
+  "B0CTLQ5TBF": {
+    "name": "Anémomètre WH-SP-WS01, Misol",
+    "price": "26,80 €",
+    "rating": "pas encore d'avis",
+    "img": "31T1oe988kL"
   }
 }

@@ -1,0 +1,9 @@
+.git
+**/__pycache__
+**/*.tmp
+**/secrets.h
+**/.env
+site/progress.json
+site/extra.json
+Code/06_LEDPixel/esp32_ledpixel_web
+**/build
