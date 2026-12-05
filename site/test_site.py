@@ -21,7 +21,7 @@ CHAPTERS = {str(c["num"]) for c in server.CHAPTERS}
 
 def new_extra():
     return {"notes": {}, "dates": {}, "parts": {}, "bonus": {}, "quiz": {}, "projects": {}, "activity": [],
-            "daily": {}, "play": {"boss": {}, "survival": 0}, "earned": {}, "cards": {}, "predict": {}}
+            "daily": {}, "play": {"boss": {}, "survival": 0}, "earned": {}, "cards": {}, "predict": {}, "cart": {}}
 
 
 def days_ago(n):
@@ -55,6 +55,17 @@ def test_apply_extra_rejects_bad_values():
     assert not server.apply_extra(extra, "bonus", "1", "oui")
     assert server.apply_extra(extra, "quiz", "1", {"score": 2, "total": 2})
     assert extra["quiz"]["1"]["score"] == 2
+
+
+def test_cart_keeps_only_known_purchases():
+    extra = new_extra()
+    asin = next(b["asin"] for p in server.read_json(server.CONTENT_DIR / "projects.json", []) for b in p.get("buy") or [])
+    assert not server.apply_extra(extra, "cart", "INCONNU", True)
+    assert not server.apply_extra(extra, "cart", asin, "oui")
+    assert server.apply_extra(extra, "cart", asin, True)
+    assert extra["cart"] == {asin: True}
+    assert server.apply_extra(extra, "cart", asin, False)
+    assert extra["cart"] == {}
 
 
 def test_card_schedule_spaces_reviews_out():

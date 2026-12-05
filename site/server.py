@@ -92,7 +92,7 @@ def save_progress(progress: dict) -> None:
 def load_extra() -> dict:
     extra = read_json(EXTRA_FILE, {})
     for key, empty in (("notes", {}), ("dates", {}), ("parts", {}), ("bonus", {}), ("quiz", {}), ("projects", {}),
-                       ("activity", []), ("daily", {}), ("play", {}), ("earned", {}), ("cards", {}), ("predict", {})):
+                       ("activity", []), ("daily", {}), ("play", {}), ("earned", {}), ("cards", {}), ("predict", {}), ("cart", {})):
         extra.setdefault(key, empty)
     extra["play"].setdefault("boss", {})
     extra["play"].setdefault("survival", 0)
@@ -298,6 +298,16 @@ def apply_extra(extra: dict, section: str, key: str, value) -> bool:
         else:
             extra["projects"][key] = value
             touch(extra)
+        return True
+
+    if section == "cart":
+        asins = {b.get("asin") for p in read_json(CONTENT_DIR / "projects.json", []) for b in p.get("buy") or []}
+        if key not in asins or not isinstance(value, bool):
+            return False
+        if value:
+            extra["cart"][key] = True
+        else:
+            extra["cart"].pop(key, None)
         return True
 
     if key not in CHAPTER_NUMS:

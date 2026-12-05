@@ -2663,33 +2663,37 @@
       32,
       33
     ],
-    "summary": "La station de la vidéo, montée en deux temps sur ton ESP32-WROOM. Maintenant : lumière, pluie, température et humidité (DHT11 du kit) sur une page web. À la livraison : BME280 (pression) et anémomètre.",
+    "summary": "La station de la vidéo sur ton ESP32-WROOM : température, humidité et pression (BME280), lumière et pluie sur une page web et dans Home Assistant. Plus tard : l'anémomètre.",
     "parts": [
       "ESP32-WROOM",
       "BH1750 (lumière) · reçu",
       "Capteur de pluie · reçu",
-      "DHT11 du kit Freenove et résistance 10 kΩ",
       "2 mini plaques d'essai et câbles Dupont · reçus",
       "Boîte étanche IP65 · reçue",
-      "BME280 · à recevoir",
+      "BME280 · reçu",
       "Anémomètre WH-SP-WS01 · à recevoir"
     ],
     "wiring": {
       "board": "ESP32-WROOM",
       "rows": [
         [
-          "GPIO 21",
-          "BH1750 (puis BME280) · SDA",
+          "GPIO 19",
+          "BH1750 et BME280 · SDA",
           "i2c"
         ],
         [
-          "GPIO 22",
-          "BH1750 (puis BME280) · SCL",
+          "GPIO 18",
+          "BH1750 et BME280 · SCL",
           "clk"
         ],
         [
-          "GPIO 4",
-          "DHT11 · DATA (10 kΩ vers 3V3)",
+          "GPIO 5",
+          "BH1750 · VCC (le GPIO l'alimente)",
+          "pwr"
+        ],
+        [
+          "GPIO 21",
+          "BH1750 · ADDR (à 0 V : adresse 0x23)",
           "data"
         ],
         [
@@ -2698,27 +2702,37 @@
           "data"
         ],
         [
-          "GPIO 27",
+          "GPIO 35",
           "Capteur de pluie · DO",
           "data"
         ],
         [
+          "GPIO 32",
+          "Capteur de pluie · GND (le GPIO fait la masse)",
+          "gnd"
+        ],
+        [
           "GPIO 33",
+          "Capteur de pluie · VCC, allumé seulement pendant la mesure",
+          "pwr"
+        ],
+        [
+          "GPIO 23",
           "Anémomètre · un fil du contact (l'autre à GND) · à la livraison",
           "data"
         ],
         [
           "3V3",
-          "BH1750, module de pluie, DHT11 (puis BME280) · VCC",
+          "BME280 · VCC, ADDR et CS",
           "pwr"
         ],
         [
           "GND",
-          "Toutes les masses",
+          "BH1750, BME280, anémomètre",
           "gnd"
         ]
       ],
-      "note": "La carte ESP32 est trop large pour une seule mini plaque de 170 points : mets-en deux côte à côte, une sous chaque rangée de broches, ou prends la grande plaque du kit. Alimente le module de pluie en 3V3, jamais en 5V, pour que AO reste dans la plage de l'ESP32."
+      "note": "Montage resserré, sans fil volant : les modules se plantent dans les colonnes de l'ESP32 sur la MB-102 (voir le schéma). Le programme alimente le BH1750 et le module de pluie par leurs GPIO. Le BME280 reste au bout de son câble, loin de l'ESP32 qui chauffe. ADDR et CS du BME280 vont au 3V3."
     },
     "schemas": [
       "projet_station_meteo_connectee_plan.png",
@@ -2729,7 +2743,7 @@
       {
         "name": "Arduino IDE 2 et le cœur esp32",
         "url": "https://docs.espressif.com/projects/arduino-esp32/en/latest/installing.html",
-        "note": "Carte à choisir : ESP32 Dev Module. Librairie : DHT sensor library for ESPx (fournie dans le kit, C/Libraries). Copie secrets.exemple.h en secrets.h pour le Wi-Fi."
+        "note": "Carte à choisir : ESP32 Dev Module. Aucune librairie à installer. Copie secrets.exemple.h en secrets.h pour le Wi-Fi."
       }
     ],
     "buy": [
@@ -2761,7 +2775,7 @@
       {
         "asin": "B07NYXVVXQ",
         "qty": 1,
-        "note": "En attente de livraison."
+        "note": "Reçu."
       },
       {
         "asin": "B0CTLQ5TBF",
@@ -2776,17 +2790,17 @@
       }
     ],
     "steps": [
-      "MAINTENANT · Poser la carte d’extension Freenove sur la MB-102, colonne 1 côté ESP32, carte débranchée : rail rouge côté j = EXT 3.3V, rail rouge côté a = 5V (aucun capteur dessus). Voir le schéma « montage MB-102 »",
-      "MAINTENANT · Câbler le BH1750 : VCC 3V3, GND, SDA 21, SCL 22 (ADDR libre ou à GND)",
-      "MAINTENANT · Câbler le module de pluie : VCC 3V3, GND, AO 34, DO 27, puis la plaque de détection sur le module",
-      "MAINTENANT · Câbler le DHT11 du kit : DATA sur GPIO 4 avec la 10 kΩ vers 3V3",
-      "MAINTENANT · Téléverser station_meteo_connectee.ino et ouvrir le moniteur série à 115200 bauds : il liste les appareils I2C trouvés et l’adresse du tableau de bord",
+      "MAINTENANT · Poser la carte d’extension Freenove sur la MB-102, colonne 1 côté ESP32, carte débranchée. Seuls les trous i-j (côté haut) et a-b (côté bas) restent libres le long de la carte : tout se branche là. Voir le schéma « montage resserré »",
+      "MAINTENANT · Planter le BH1750 retourné en j6 à j10 : patte 5 ADDR en j6 (GPIO 21), 4 GND en j7, 3 SDA en j8 (GPIO 19), 2 SCL en j9 (GPIO 18), 1 VCC en j10 (GPIO 5). Suivre les numéros imprimés sur le module",
+      "MAINTENANT · Planter le module de pluie retourné en b5 à b8 : AO en b5 (GPIO 34), DO en b6 (GPIO 35), GND en b7 (GPIO 32), VCC en b8 (GPIO 33). Puis la plaque de détection sur les 2 broches de l’autre côté du module",
+      "MAINTENANT · Brancher le câble du BME280 : GND (noir) en i7, SDA (bleu) en i8, SCL (jaune) en i9, VCC (rouge) en b16, ADDR (orange) en b17, CS (vert) en b18. CS en l’air fait passer le capteur en SPI dès que le Wi-Fi démarre. Garder le capteur au bout du câble, loin de l’ESP32",
+      "MAINTENANT · Téléverser station_meteo_connectee.ino et ouvrir le moniteur série à 115200 bauds : il liste les appareils I2C trouvés (BH1750 en 0x23, BME280 en 0x77) et l’adresse du tableau de bord",
+      "MAINTENANT · Si un capteur n'est pas trouvé : remonter et tester un capteur à la fois avec MODOP_tests.md (dossier du code). Au démarrage, « Lignes I2C » doit afficher SDA=1 SCL=1 quand un module est branché, et « Avec rappel » SDA=1 SCL=1 (0 = la ligne touche une masse)",
       "MAINTENANT · Sans secrets.h, se connecter au Wi-Fi « Station-Meteo » (mot de passe station-meteo) et ouvrir http://192.168.4.1. Avec secrets.h, ouvrir l’adresse affichée sur le moniteur série",
       "MAINTENANT · Dans « Calibration » du tableau de bord : capter la plaque sèche puis mouillée, le capteur de lumière dans le noir puis en plein soleil (gardé en mémoire)",
-      "À LA LIVRAISON · Ajouter le BME280 sur le même bus I2C (21 et 22) ; le sketch devra alors le lire (librairie Adafruit BME280)",
-      "À LA LIVRAISON · Brancher l'anémomètre entre GPIO 33 et GND (repérer les deux fils du contact au multimètre) ; le sketch compte déjà ses impulsions",
+      "À LA LIVRAISON · Brancher l'anémomètre en i1 (GND) et i2 (GPIO 23) (repérer les deux fils du contact au multimètre) ; le sketch compte déjà ses impulsions",
       "ENSUITE · Monter le tout dans la boîte IP65 : plaque de pluie dehors, BH1750 sous le couvercle transparent, BME280 à l'abri avec une aération, passages de câbles étanchés"
     ],
-    "stretch": "Envoyer les mesures vers Home Assistant et prévenir dès les premières gouttes."
+    "stretch": "Recevoir une notification Home Assistant dès les premières gouttes, et suivre la pression pour prévoir la pluie."
   }
 ]

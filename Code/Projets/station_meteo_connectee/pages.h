@@ -19,12 +19,12 @@ button:hover{background:#475569}code{color:var(--bleu)}
 </style></head><body>
 <h1>Station météo</h1><p class="etat" id="etat">Connexion…</p>
 <div class="grille">
- <div class="carte"><span class="icone">🌡️</span><b>Température</b><div class="val" id="t">--</div><div class="sous">°C · DHT11</div></div>
+ <div class="carte"><span class="icone">🌡️</span><b>Température</b><div class="val" id="t">--</div><div class="sous">°C · BME280</div></div>
  <div class="carte"><span class="icone">💧</span><b>Humidité</b><div class="val" id="h">--</div><div class="sous">% d'humidité de l'air</div></div>
  <div class="carte"><span class="icone" id="iLum">☀️</span><b>Lumière</b><div class="val" id="lum">--</div><div class="sous" id="lux">-- lux</div><div class="barre"><i id="bLum"></i></div></div>
  <div class="carte"><span class="icone" id="iPluie">🌂</span><b>Pluie</b><div class="val" id="pluie">--</div><div class="sous" id="pluieD">--</div><div class="barre"><i id="bPluie"></i></div></div>
  <div class="carte"><span class="icone" id="iVent">🍃</span><b>Vent</b><div class="val" id="vent">--</div><div class="sous" id="ventD">km/h</div></div>
- <div class="carte"><span class="icone">🧭</span><b>Pression</b><div class="val">--</div><div class="sous">arrive avec le BME280</div></div>
+ <div class="carte"><span class="icone">🧭</span><b>Pression</b><div class="val" id="pres">--</div><div class="sous" id="presD">hPa</div></div>
 </div>
 <details><summary>Calibration</summary><div class="cal">
  <div><b>Pluie</b><p>Plaque bien sèche, puis plaque franchement mouillée. Valeurs actuelles : sèche <code id="cSec">-</code>, mouillée <code id="cMou">-</code>.</p>
@@ -46,6 +46,7 @@ async function rafraichir(){
   $('lux').textContent=m.bh1750?m.lux+' lux':'BH1750 non détecté';$('iLum').textContent=lumiere(m.lumiere_pct);barre('bLum',m.lumiere_pct,true);
   $('pluie').textContent=m.pluie?'Il pleut':'Sec';$('iPluie').textContent=m.pluie?'🌧️':'🌂';
   $('pluieD').textContent=(m.pluie_pct??'--')+' % mouillé · brut '+m.pluie_brute;barre('bPluie',m.pluie_pct,false);
+  $('pres').textContent=m.pression!=null?Math.round(m.pression):'--';$('presD').textContent=m.bme280?'hPa':'BME280 non détecté';
   const [mot,ic]=vent(m.vent_kmh);$('vent').textContent=m.vent_kmh;$('ventD').textContent='km/h · '+mot;$('iVent').textContent=ic;
   $('etat').textContent='Mis à jour à '+new Date().toLocaleTimeString('fr-FR')+' · allumée depuis '+Math.floor(m.depuis_s/60)+' min';
  }catch(e){$('etat').textContent='Station injoignable, nouvel essai…'}

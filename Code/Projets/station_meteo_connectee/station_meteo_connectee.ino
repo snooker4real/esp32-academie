@@ -1,4 +1,4 @@
-// Station météo : DHT11, BH1750, capteur de pluie, anémomètre.
+// Station météo : BME280, BH1750, capteur de pluie, anémomètre.
 // Tableau de bord web sur le Wi-Fi, calibration gardée en mémoire, API JSON.
 #include <WiFi.h>
 #include <WebServer.h>
@@ -6,7 +6,6 @@
 #include <Preferences.h>
 #include <HTTPClient.h>
 #include <ESPmDNS.h>
-#include "DHTesp.h"
 #include "config.h"
 #if __has_include("secrets.h")
 #include "secrets.h"
@@ -16,14 +15,13 @@
 #include "pages.h"
 
 WebServer serveur(80);
-DHTesp dht;
 Preferences prefs;
 
 volatile uint32_t impulsions = 0;
 volatile uint32_t derniereImpulsion = 0;
 
 struct Mesures {
-  float temperature = NAN, humidite = NAN, lux = NAN, ventKmh = 0;
+  float temperature = NAN, humidite = NAN, lux = NAN, pression = NAN, ventKmh = 0;
   int pluieBrute = -1;
   bool pluieDO = false;
 } m;
@@ -35,6 +33,14 @@ struct Calibration {
 } cal;
 
 uint8_t adresseBH = 0;  // 0 = BH1750 absent
+uint8_t adresseBME = 0;  // 0 = BME280 absent
+bool bmeHumidite = false;  // false = BMP280 : pas d'humidité
+struct {
+  uint16_t T1, P1;
+  int16_t T2, T3, P2, P3, P4, P5, P6, P7, P8, P9, H2, H4, H5;
+  uint8_t H1, H3;
+  int8_t H6;
+} bme;
 
 void IRAM_ATTR compterVent() {
   uint32_t t = micros();
@@ -70,9 +76,90 @@ float lireLux() {
   return brut / 1.2f;
 }
 
+bool lireRegistres(uint8_t adresse, uint8_t registre, uint8_t *buf, uint8_t n) {
+  Wire.beginTransmission(adresse);
+  Wire.write(registre);
+  if (Wire.endTransmission(false) != 0 || Wire.requestFrom(adresse, n) != n) return false;
+  for (uint8_t i = 0; i < n; i++) buf[i] = Wire.read();
+  return true;
+}
+
+// BME280 (ou BMP280) sans librairie : 0x76 si SDO à la masse, 0x77 sinon (défaut du module Waveshare).
+void demarrerBME280() {
+  adresseBME = 0;
+  uint8_t id, c[24], h[7];
+  for (uint8_t a : {0x76, 0x77}) {
+    if (!lireRegistres(a, 0xD0, &id, 1) || (id != 0x60 && id != 0x58) || !lireRegistres(a, 0x88, c, 24)) continue;
+    auto mot = [&](int i) { return (int16_t)(c[i] | c[i + 1] << 8); };
+    bme.T1 = mot(0), bme.T2 = mot(2), bme.T3 = mot(4);
+    bme.P1 = mot(6), bme.P2 = mot(8), bme.P3 = mot(10), bme.P4 = mot(12), bme.P5 = mot(14);
+    bme.P6 = mot(16), bme.P7 = mot(18), bme.P8 = mot(20), bme.P9 = mot(22);
+    bmeHumidite = id == 0x60 && lireRegistres(a, 0xA1, &bme.H1, 1) && lireRegistres(a, 0xE1, h, 7);
+    if (bmeHumidite) {
+      bme.H2 = (int16_t)(h[0] | h[1] << 8);
+      bme.H3 = h[2];
+      bme.H4 = (int16_t)((int8_t)h[3] * 16 | (h[4] & 0x0F));
+      bme.H5 = (int16_t)((int8_t)h[5] * 16 | h[4] >> 4);
+      bme.H6 = (int8_t)h[6];
+    }
+    // En écriture I2C, le BME280 attend des paires registre/valeur. Après un appui sur EN il reste
+    // en mode continu, où une écriture de 0xF5 peut être ignorée : on le remet en veille d'abord.
+    const uint8_t reglages[][2] = {
+        {0xF4, 0x00},   // veille
+        {0xF5, 0xA0},   // une mesure par seconde, sans filtre
+        {0xF2, 0x01},   // humidité x1, prise en compte à l'écriture de 0xF4
+        {0xF4, 0x27}};  // température et pression x1, mode continu
+    for (auto &r : reglages) {
+      Wire.beginTransmission(a);
+      Wire.write(r[0]);
+      Wire.write(r[1]);
+      Wire.endTransmission();
+    }
+    adresseBME = a;
+    return;
+  }
+}
+
+// Formules de compensation de la fiche technique Bosch (version en virgule flottante).
+// Remplit m.pression (hPa) ; renvoie false si le capteur ne répond pas.
+bool lireBME280(float &temperature, float &humidite) {
+  uint8_t d[8];
+  if (!adresseBME || !lireRegistres(adresseBME, 0xF7, d, bmeHumidite ? 8 : 6)) return false;
+  int32_t brutP = (int32_t)d[0] << 12 | d[1] << 4 | d[2] >> 4;
+  int32_t brutT = (int32_t)d[3] << 12 | d[4] << 4 | d[5] >> 4;
+  double v1 = (brutT / 16384.0 - bme.T1 / 1024.0) * bme.T2;
+  double v2 = brutT / 131072.0 - bme.T1 / 8192.0;
+  double tFine = v1 + v2 * v2 * bme.T3;
+  temperature = tFine / 5120.0;
+
+  v1 = tFine / 2.0 - 64000.0;
+  v2 = v1 * v1 * bme.P6 / 32768.0 + v1 * bme.P5 * 2.0;
+  v2 = v2 / 4.0 + bme.P4 * 65536.0;
+  v1 = (bme.P3 * v1 * v1 / 524288.0 + bme.P2 * v1) / 524288.0;
+  v1 = (1.0 + v1 / 32768.0) * bme.P1;
+  if (v1 == 0) return false;
+  double p = (1048576.0 - brutP - v2 / 4096.0) * 6250.0 / v1;
+  p += (bme.P9 * p * p / 2147483648.0 + p * bme.P8 / 32768.0 + bme.P7) / 16.0;
+  m.pression = p / 100.0;
+
+  humidite = NAN;
+  if (bmeHumidite) {
+    double h = tFine - 76800.0;
+    h = ((d[6] << 8 | d[7]) - (bme.H4 * 64.0 + bme.H5 / 16384.0 * h)) *
+        (bme.H2 / 65536.0 * (1.0 + bme.H6 / 67108864.0 * h * (1.0 + bme.H3 / 67108864.0 * h)));
+    h *= 1.0 - bme.H1 * h / 524288.0;
+    humidite = constrain(h, 0.0, 100.0);
+  }
+  return true;
+}
+
 int lirePluie() {
+  digitalWrite(PIN_PLUIE_VCC, HIGH);
+  delay(20);
   long somme = 0;
   for (int i = 0; i < 16; i++) somme += analogRead(PIN_PLUIE_AO);
+  m.pluieDO = digitalRead(PIN_PLUIE_DO) == LOW;
+  digitalWrite(PIN_PLUIE_VCC, LOW);
   return somme / 16;
 }
 
@@ -82,16 +169,15 @@ float pourcent(float v, float zero, float cent) {
 }
 
 void mesurer(uint32_t duree) {
-  TempAndHumidity th = dht.getTempAndHumidity();
-  if (dht.getStatus() == DHTesp::ERROR_NONE) {  // sinon on garde la dernière bonne valeur
-    m.temperature = th.temperature;
-    m.humidite = th.humidity;
-  }
+  if (!adresseBME) demarrerBME280();
+  float t = NAN, h = NAN;
+  if (!lireBME280(t, h)) adresseBME = 0, m.pression = NAN;
+  m.temperature = t;
+  m.humidite = h;
   if (!adresseBH) demarrerBH1750();
   m.lux = lireLux();
   if (isnan(m.lux)) adresseBH = 0;
   m.pluieBrute = lirePluie();
-  m.pluieDO = digitalRead(PIN_PLUIE_DO) == LOW;
   noInterrupts();
   uint32_t n = impulsions;
   impulsions = 0;
@@ -111,8 +197,10 @@ String mesuresJson() {
   j += ",\"pluie_brute\":" + String(m.pluieBrute);
   j += ",\"pluie_pct\":" + nombre(pluiePct, 0);
   j += ",\"pluie\":" + String(m.pluieDO || pluiePct >= SEUIL_PLUIE_PCT ? "true" : "false");
+  j += ",\"pression\":" + nombre(m.pression);
   j += ",\"vent_kmh\":" + nombre(m.ventKmh);
   j += ",\"bh1750\":" + String(adresseBH ? "true" : "false");
+  j += ",\"bme280\":" + String(adresseBME ? "true" : "false");
   j += ",\"depuis_s\":" + String(millis() / 1000);
   j += ",\"ip\":\"" + (WiFi.getMode() == WIFI_AP ? WiFi.softAPIP() : WiFi.localIP()).toString() + "\"";
   j += "}";
@@ -189,16 +277,36 @@ void setup() {
   delay(200);
   Serial.println("\nStation météo");
 
+  pinMode(PIN_BH_ADDR, OUTPUT);
+  digitalWrite(PIN_BH_ADDR, LOW);
+  pinMode(PIN_BH_VCC, OUTPUT);
+  digitalWrite(PIN_BH_VCC, HIGH);
+  pinMode(PIN_PLUIE_GND, OUTPUT);
+  digitalWrite(PIN_PLUIE_GND, LOW);
+  pinMode(PIN_PLUIE_VCC, OUTPUT);
+  digitalWrite(PIN_PLUIE_VCC, LOW);
+  pinMode(PIN_PLUIE_DO, INPUT);
+  delay(20);
+
+  // Un module I2C branché tire SDA et SCL au 3,3V : une ligne à 0 ici = fil débranché ou mal placé.
+  pinMode(PIN_SDA, INPUT_PULLDOWN);
+  pinMode(PIN_SCL, INPUT_PULLDOWN);
+  delay(5);
+  Serial.printf("Lignes I2C : SDA=%d SCL=%d (1 = reliée à un module)\n", digitalRead(PIN_SDA), digitalRead(PIN_SCL));
+  pinMode(PIN_SDA, INPUT_PULLUP);
+  pinMode(PIN_SCL, INPUT_PULLUP);
+  delay(5);
+  Serial.printf("Avec rappel au 3,3V : SDA=%d SCL=%d (0 = touche une masse)\n", digitalRead(PIN_SDA), digitalRead(PIN_SCL));
   Wire.begin(PIN_SDA, PIN_SCL);
   Serial.print("I2C :");
   for (uint8_t a = 1; a < 127; a++)
     if (presentI2C(a)) Serial.printf(" 0x%02X", a);
   Serial.println("  (BH1750 = 0x23 ou 0x5C, BME280 = 0x76 ou 0x77)");
   demarrerBH1750();
-  Serial.println(adresseBH ? "BH1750 : OK" : "BH1750 : absent, vérifie SDA 21, SCL 22, VCC et GND");
+  Serial.println(adresseBH ? "BH1750 : OK" : "BH1750 : absent, vérifie SDA 19, SCL 18, VCC et GND");
+  demarrerBME280();
+  Serial.println(!adresseBME ? "BME280 : absent, vérifie SDA 19, SCL 18, VCC et GND" : bmeHumidite ? "BME280 : OK" : "BMP280 : OK, mais sans humidité");
 
-  dht.setup(PIN_DHT, DHTesp::DHT11);
-  pinMode(PIN_PLUIE_DO, INPUT);
   pinMode(PIN_VENT, INPUT_PULLUP);
   attachInterrupt(digitalPinToInterrupt(PIN_VENT), compterVent, FALLING);
 
@@ -225,7 +333,7 @@ void loop() {
   if (duree >= PERIODE_MS) {
     dernier = millis();
     mesurer(duree);
-    Serial.printf("T=%.1f C  H=%.0f %%  L=%.0f lux  pluie=%d (%d)  vent=%.1f km/h\n",
-                  m.temperature, m.humidite, m.lux, m.pluieDO, m.pluieBrute, m.ventKmh);
+    Serial.printf("T=%.1f C  H=%.0f %%  L=%.0f lux  P=%.1f hPa  pluie=%d (%d)  vent=%.1f km/h\n",
+                  m.temperature, m.humidite, m.lux, m.pression, m.pluieDO, m.pluieBrute, m.ventKmh);
   }
 }

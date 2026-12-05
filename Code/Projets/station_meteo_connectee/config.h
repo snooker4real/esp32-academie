@@ -1,12 +1,16 @@
 #pragma once
 
 // Broches (les mêmes que le tableau de câblage de la fiche du projet)
-#define PIN_SDA 21
-#define PIN_SCL 22
-#define PIN_DHT 4
+// Montage resserré : les modules se plantent dans les colonnes de l'ESP32, sans fil volant.
+#define PIN_SDA 19
+#define PIN_SCL 18
+#define PIN_BH_VCC 5     // BH1750 alimenté par un GPIO (0,2 mA)
+#define PIN_BH_ADDR 21   // à 0 V : adresse 0x23
 #define PIN_PLUIE_AO 34
-#define PIN_PLUIE_DO 27
-#define PIN_VENT 33
+#define PIN_PLUIE_DO 35
+#define PIN_PLUIE_GND 32
+#define PIN_PLUIE_VCC 33 // allumé seulement pendant la mesure : la plaque s'use moins
+#define PIN_VENT 23
 
 // 1 fermeture de contact par seconde = 2,4 km/h (anémomètre WH-SP-WS01)
 #define KMH_PAR_HZ 2.4f

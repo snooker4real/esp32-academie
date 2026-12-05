@@ -25,15 +25,19 @@ function renderProjects() {
 
 /* ---------- panier : tous les achats Amazon.fr des projets, sans doublon ---------- */
 
-// shortcut: cases cochées gardées dans ce navigateur seulement (pas synchronisées entre appareils), à déplacer dans extra.json si ça gêne.
-const CART_KEY = "esp32-panier";
-const cartChecked = () => { try { return JSON.parse(localStorage.getItem(CART_KEY)) || {}; } catch (e) { return {}; } };
-function cartToggle(asin) {
-  const c = cartChecked();
-  if (c[asin]) delete c[asin]; else c[asin] = true;
-  try { localStorage.setItem(CART_KEY, JSON.stringify(c)); } catch (e) {}
-  render(asin);
+// Achats cochés gardés dans extra.json : les mêmes dans le panier et dans les fiches, sur tous les appareils.
+const cartChecked = () => state.extra.cart || {};
+async function cartToggle(asin, input) {
+  input.closest("li")?.classList.toggle("cart__row--done", input.checked);
+  if (!await saveExtra("cart", asin, input.checked, { silent: true })) {
+    input.checked = !input.checked;
+    input.closest("li")?.classList.toggle("cart__row--done", input.checked);
+    return;
+  }
+  if (route() === "panier") render(asin);
 }
+const cartCheck = (b, label) => h("label", { class: "cart__check" },
+  h("input", { type: "checkbox", checked: !!cartChecked()[b.asin], "data-fid": b.asin, onchange: e => cartToggle(b.asin, e.target) }), label);
 
 function cartItems() {
   const items = new Map();
@@ -61,9 +65,7 @@ const cartPhoto = i => h("a", { class: "cart__photo", href: i.url, target: "_bla
 const cartRow = (i, done) => h("li", { class: `cart__row${done[i.asin] ? " cart__row--done" : ""}` },
   cartPhoto(i),
   h("div", { class: "cart__info" },
-    h("label", { class: "cart__check" },
-      h("input", { type: "checkbox", checked: !!done[i.asin], "data-fid": i.asin, onchange: () => cartToggle(i.asin) }),
-      h("span", {}, h("strong", {}, `${i.qty} × ${i.name}`), i.optional && h("span", { class: "badge" }, "facultatif"))),
+    cartCheck(i, h("span", {}, h("strong", {}, `${i.qty} × ${i.name}`), i.optional && h("span", { class: "badge" }, "facultatif"))),
     buyLine(i),
     h("p", { class: "ch__note" }, "Pour : ", i.projects.map((p, n) => [n ? ", " : "",
       h("button", { class: "linkbtn", type: "button", onclick: () => openProject(p.id) }, p.title)]))));
@@ -144,9 +146,10 @@ const buyLine = (b, withNote) => h("p", { class: "ch__note" }, `${b.price} · ${
   extLink(b.url, "Voir sur Amazon.fr"), b.alt && [" · ", extLink(b.alt.url, `${b.alt.name} (${b.alt.price}, ${b.alt.rating})`)]);
 
 const buySection = buy => section("À acheter sur Amazon.fr",
-  h("ul", { class: "buy" }, buy.map(b => h("li", {},
-    h("strong", {}, `${b.qty} × ${b.name}`), b.optional && h("span", { class: "badge" }, "facultatif"),
+  h("ul", { class: "buy" }, buy.map(b => h("li", { class: cartChecked()[b.asin] ? "cart__row--done" : "" },
+    cartCheck(b, h("span", {}, h("strong", {}, `${b.qty} × ${b.name}`), b.optional && h("span", { class: "badge" }, "facultatif"))),
     buyLine(b, true)))),
+  h("p", { class: "ch__note" }, "Coche ce que tu as déjà acheté : le panier suit."),
   h("p", { class: "ch__note" }, h("strong", {}, `Achats indispensables : ${euro(projectCost({ buy }).min)}.`),
     ` Avec tous les articles facultatifs : ${euro(projectCost({ buy }).all)}.`),
   h("p", { class: "ch__note" }, "Prix et notes relevés sur Amazon.fr les 6 et 7 novembre 2026. Ils changent : vérifie le produit avant d'acheter."));

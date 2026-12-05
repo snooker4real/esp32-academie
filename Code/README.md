@@ -1,6 +1,6 @@
 # Sketches ESP32 — navigation
 
-Copie de travail organisée des sketches Freenove ESP32-WROVER. Les dossiers et fichiers d'origine restent dans `Code/` à leur emplacement initial.
+Copie de travail organisée des sketches Freenove ESP32 (carte WROOM ; WROVER pour la caméra). Les dossiers et fichiers d'origine restent dans `Code/` à leur emplacement initial.
 
 ## Chapitres
 
@@ -23,6 +23,7 @@ Copie de travail organisée des sketches Freenove ESP32-WROVER. Les dossiers et 
 - `34_Camera/Sketch_34.1_CameraWebServer/` — serveur web de la caméra avec une interface refaite (`ui.html`, compressée dans `camera_ui.h` par `python3 build_ui.py`).
 - `Projets/centrale_alarme/` — centrale d'alarme connectée (projet libre) : code à la télécommande, PIR, ultrason, MPU6050, sirène, relais, servo-verrou et page web. Réglages dans `config.h`, Wi-Fi dans `secrets.h` (ignoré par git).
 - `Projets/combat_aerien/` — manette à inclinaison et combat aérien (projet libre) : `manette_ble/` fait de l'ESP32 une manette Bluetooth (BLE HID) avec MPU6050 et le bouton BOOT de la carte pour tirer (boutons A à D facultatifs) ; le jeu s'ouvre dans Chrome depuis le site (`web/`, page `/combat/combat.html`). Réglages dans `manette_ble/config.h`, aucune bibliothèque à installer.
+- `Projets/station_meteo_connectee/` — station météo connectée (projet libre) : BME280, BH1750, capteur de pluie et anémomètre, tableau de bord web avec calibration (`pages.h`). Réglages dans `config.h`, Wi-Fi dans `secrets.h` (ignoré par git). Aucune bibliothèque à installer.
 
 ## Ouvrir dans Arduino IDE
 
@@ -34,5 +35,3 @@ Ouvrir le dossier du sketch voulu (il porte le même nom que le fichier `.ino`).
 - `04_pwm.ino.ino` contient aussi le projet LED qui respire ; doublon probable de `03_ch03_chenille_lumineu.ino`. Les deux copies sont conservées séparément.
 - Aucun sketch LED bar (chapitre 03) n'était présent dans `Code/`.
 - `buzzer_connected.ino` démarre un point d'accès Wi-Fi et un serveur web. Le sketch LEDPixel web tente d'abord le mode client, puis bascule en point d'accès.
-
-- `Projets/station_meteo_connectee` : station météo (BH1750, DHT11, pluie, anémomètre) avec page web.
