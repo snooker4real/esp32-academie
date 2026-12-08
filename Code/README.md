@@ -23,7 +23,7 @@ Copie de travail organisée des sketches Freenove ESP32 (carte WROOM ; WROVER po
 - `34_Camera/Sketch_34.1_CameraWebServer/` — serveur web de la caméra avec une interface refaite (`ui.html`, compressée dans `camera_ui.h` par `python3 build_ui.py`).
 - `Projets/centrale_alarme/` — centrale d'alarme connectée (projet libre) : code à la télécommande, PIR, ultrason, MPU6050, sirène, relais, servo-verrou et page web. Réglages dans `config.h`, Wi-Fi dans `secrets.h` (ignoré par git).
 - `Projets/combat_aerien/` — manette à inclinaison et combat aérien (projet libre) : `manette_ble/` fait de l'ESP32 une manette Bluetooth (BLE HID) avec MPU6050 et le bouton BOOT de la carte pour tirer (boutons A à D facultatifs) ; le jeu s'ouvre dans Chrome depuis le site (`web/`, page `/combat/combat.html`). Réglages dans `manette_ble/config.h`, aucune bibliothèque à installer.
-- `Projets/station_meteo_connectee/` — station météo connectée (projet libre) : BME280, BH1750, capteur de pluie et anémomètre, tableau de bord web avec calibration (`pages.h`). Réglages dans `config.h`, Wi-Fi dans `secrets.h` (ignoré par git). Aucune bibliothèque à installer.
+- `Projets/station_meteo_connectee/` — station météo connectée (projet libre) : BME280, BH1750, capteur de pluie et anémomètre, tableau de bord web avec calibration (`pages.h`). Réglages dans `config.h`, Wi-Fi dans `secrets.h` (ignoré par git). Aucune bibliothèque à installer. Mise à jour par Wi-Fi (partition « Minimal SPIFFS », mot de passe dans `secrets.h`).
 
 ## Ouvrir dans Arduino IDE
 

@@ -6,6 +6,8 @@
 #include <Preferences.h>
 #include <HTTPClient.h>
 #include <ESPmDNS.h>
+#include <ArduinoOTA.h>
+#include <Update.h>
 #include "config.h"
 #if __has_include("secrets.h")
 #include "secrets.h"
@@ -13,6 +15,9 @@
 #include "secrets.exemple.h"
 #endif
 #include "pages.h"
+#ifndef OTA_PASSWORD
+#define OTA_PASSWORD "change-moi"  // ancien secrets.h : mise à jour par Wi-Fi désactivée
+#endif
 
 WebServer serveur(80);
 Preferences prefs;
@@ -214,6 +219,7 @@ void envoyerMesures() {
 
 // Pousse les mesures vers le webhook Home Assistant du homelab (réseau local seulement).
 void envoyerHomeAssistant() {
+  static uint8_t echecs = 0;
   if (WiFi.status() != WL_CONNECTED) return;
   HTTPClient http;
   http.setConnectTimeout(1000);  // Home Assistant éteint : ne pas figer la page plus d'une seconde
@@ -223,6 +229,12 @@ void envoyerHomeAssistant() {
   int code = http.POST(mesuresJson());
   http.end();
   if (code != 200) Serial.printf("Home Assistant : réponse %d\n", code);
+  // Liaison annoncée connectée mais muette : code négatif = aucune réponse du réseau.
+  echecs = code < 0 ? echecs + 1 : 0;
+  if (echecs >= 10) {
+    echecs = 0;
+    WiFi.reconnect();
+  }
 }
 
 void envoyerCalibration() {
@@ -248,11 +260,60 @@ void recevoirCalibration() {
   envoyerCalibration();
 }
 
+bool majAutorisee() { return strcmp(OTA_PASSWORD, "change-moi") != 0; }
+
+// L'origine doit être la station elle-même : une autre page web ne peut pas envoyer un firmware
+// avec le mot de passe que le navigateur a gardé.
+bool majIdentifiee() {
+  String origine = serveur.header("Origin");
+  if (origine.length() && origine != "http://" + serveur.hostHeader()) return false;
+  return majAutorisee() && serveur.authenticate("admin", OTA_PASSWORD);
+}
+
+bool majReussie = false;
+
+// Page /update : envoyer un .bin exporté par Arduino IDE (Croquis > Exporter les binaires compilés).
+void installerPageMiseAJour() {
+  serveur.on("/update", HTTP_GET, [] {
+    if (!majIdentifiee()) return serveur.requestAuthentication();
+    serveur.send_P(200, "text/html; charset=utf-8", PAGE_MAJ);
+  });
+  serveur.on(
+      "/update", HTTP_POST,
+      [] {
+        if (!majIdentifiee()) return serveur.requestAuthentication();
+        serveur.send(majReussie ? 200 : 500, "text/plain; charset=utf-8", majReussie ? "Mise à jour installée, la station redémarre." : "Échec de la mise à jour.");
+        if (majReussie) {
+          delay(500);
+          ESP.restart();
+        }
+      },
+      [] {
+        static bool enCours = false;
+        HTTPUpload &u = serveur.upload();
+        if (u.status == UPLOAD_FILE_START) {
+          majReussie = false;
+          enCours = majIdentifiee() && Update.begin(UPDATE_SIZE_UNKNOWN);
+        } else if (u.status == UPLOAD_FILE_WRITE && enCours) {
+          Update.write(u.buf, u.currentSize);
+        } else if (u.status == UPLOAD_FILE_END && enCours) {
+          majReussie = Update.end(true);
+          enCours = false;
+        } else if (u.status == UPLOAD_FILE_ABORTED && enCours) {
+          Update.abort();
+          enCours = false;
+        }
+      });
+  static const char *entetes[] = {"Origin"};
+  serveur.collectHeaders(entetes, 1);
+}
+
 void demarrerWiFi() {
   if (strcmp(WIFI_SSID, "ton-reseau") != 0) {
     WiFi.mode(WIFI_STA);
     WiFi.setHostname(NOM_RESEAU);
     WiFi.setAutoReconnect(true);
+    WiFi.setSleep(false);  // la veille radio fait perdre des paquets quand le signal est faible
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
     Serial.print("Wi-Fi");
     for (int i = 0; i < 30 && WiFi.status() != WL_CONNECTED; i++) {
@@ -261,7 +322,14 @@ void demarrerWiFi() {
     }
     Serial.println();
     if (WiFi.status() == WL_CONNECTED) {
-      MDNS.begin(NOM_RESEAU);
+      if (majAutorisee()) {
+        ArduinoOTA.setHostname(NOM_RESEAU);  // démarre aussi le mDNS : port réseau visible dans Arduino IDE
+        ArduinoOTA.setPassword(OTA_PASSWORD);
+        ArduinoOTA.onStart([] { Serial.println("Mise à jour par Wi-Fi..."); });
+        ArduinoOTA.begin();
+      } else {
+        MDNS.begin(NOM_RESEAU);
+      }
       MDNS.addService("http", "tcp", 80);
       Serial.println("Tableau de bord : http://" + WiFi.localIP().toString() + "  ou  http://" NOM_RESEAU ".local");
       return;
@@ -270,6 +338,23 @@ void demarrerWiFi() {
   WiFi.mode(WIFI_AP);
   WiFi.softAP(AP_SSID, AP_PASSWORD);
   Serial.println("Point d'accès " AP_SSID ", tableau de bord : http://" + WiFi.softAPIP().toString());
+}
+
+// Sans Wi-Fi depuis 5 min (coupure, Livebox lente au retour du courant) : redémarrer pour réessayer,
+// sauf si quelqu'un utilise le point d'accès de secours.
+void surveillerWiFi() {
+  static uint32_t dernierOk = 0, dernierEssai = 0;
+  if (strcmp(WIFI_SSID, "ton-reseau") == 0) return;
+  uint32_t t = millis();
+  if (WiFi.status() == WL_CONNECTED || (WiFi.getMode() == WIFI_AP && WiFi.softAPgetStationNum() > 0)) {
+    dernierOk = t;
+    return;
+  }
+  if (t - dernierOk >= 300000) ESP.restart();
+  if (WiFi.getMode() == WIFI_STA && t - dernierOk >= 30000 && t - dernierEssai >= 30000) {
+    dernierEssai = t;
+    WiFi.reconnect();
+  }
 }
 
 void setup() {
@@ -315,6 +400,7 @@ void setup() {
 
   demarrerWiFi();
   serveur.on("/", [] { serveur.send_P(200, "text/html; charset=utf-8", PAGE_TABLEAU); });
+  installerPageMiseAJour();
   serveur.on("/api/mesures", envoyerMesures);
   serveur.on("/api/calibration", HTTP_GET, envoyerCalibration);
   serveur.on("/api/calibration", HTTP_POST, recevoirCalibration);
@@ -325,6 +411,8 @@ void setup() {
 void loop() {
   static uint32_t dernier = 0, dernierEnvoi = 0;
   serveur.handleClient();
+  ArduinoOTA.handle();
+  surveillerWiFi();
   if (millis() - dernierEnvoi >= ENVOI_HA_MS) {
     dernierEnvoi = millis();
     envoyerHomeAssistant();

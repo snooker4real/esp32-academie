@@ -1,5 +1,5 @@
 /*
-  Centrale d'alarme connectée — Freenove Ultimate Starter Kit (ESP32-WROVER)
+  Centrale d'alarme connectée — Freenove Ultimate Starter Kit (ESP32-WROOM)
 
   Désarmée -> code à la télécommande -> armement (le temps de sortir) -> armée.
   Un mouvement, une présence proche ou un choc -> alerte (le temps de taper le code) -> alarme.

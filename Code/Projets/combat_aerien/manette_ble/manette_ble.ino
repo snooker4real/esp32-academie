@@ -9,7 +9,7 @@
  * Au démarrage, tiens la manette immobile dans ta position de jeu pendant 2 s (LED rapide) :
  * cette position devient le neutre. Bouton D tenu 1 s : nouveau neutre.
  *
- * Carte : ESP32 Wrover Module. Aucune bibliothèque à installer : BLE et Wire sont dans le cœur esp32.
+ * Carte : ESP32 Dev Module. Aucune bibliothèque à installer : BLE et Wire sont dans le cœur esp32.
  */
 #include <Arduino.h>
 #include <Wire.h>

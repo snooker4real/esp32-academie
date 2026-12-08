@@ -23,5 +23,7 @@
 // Nom sur le réseau : http://station-meteo.local
 #define NOM_RESEAU "station-meteo"
 // Home Assistant du homelab (Dell, 192.168.1.31) : mesures poussées toutes les 30 s
-#define HA_WEBHOOK_URL "http://192.168.1.31:8123/api/webhook/station-meteo"
+#ifndef HA_WEBHOOK_URL
+#define HA_WEBHOOK_URL "http://192.168.1.31:8123/api/webhook/VOTRE_WEBHOOK_ID"
+#endif
 #define ENVOI_HA_MS 30000

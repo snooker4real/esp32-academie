@@ -38,4 +38,4 @@ Extraits du `C_Tutorial.pdf` officiel (pages « Circuit » : schéma électroniq
 
 Les codes correspondants sont dans `../Freenove_Ultimate_Starter_Kit_for_ESP32-master/C/Sketches/Sketch_<num>_*`.
 
-Rappels : carte = **ESP32-WROVER** (« ESP32 Wrover Module » dans l'IDE), moniteur série **115200 bauds**, logique **3,3 V**, jamais de 5 V sur un GPIO.
+Rappels : carte = **ESP32-WROOM** (« ESP32 Dev Module » dans l'IDE), moniteur série **115200 bauds**, logique **3,3 V**, jamais de 5 V sur un GPIO.

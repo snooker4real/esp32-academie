@@ -107,6 +107,15 @@ Ses LED ne clignotent qu'un instant toutes les 3 secondes : c'est normal, le mod
 
 Ses deux fils en i1 (GND) et i2 (GPIO 23).
 
+## Mettre à jour la station sans la débrancher
+
+1. Dans `secrets.h`, `OTA_PASSWORD` contient ton mot de passe de mise à jour.
+2. Dans Arduino IDE : Outils > Partition Scheme > « Minimal SPIFFS (1.9MB APP with OTA) ».
+3. À la maison, choisis le port réseau « station-meteo » puis Téléverser. Le mot de passe est demandé.
+4. Sans le port réseau : Croquis > Exporter les binaires compilés, puis envoie le fichier `.ino.bin` sur la page `/update` de la station (utilisateur `admin`).
+
+La première installation se fait par USB. Un programme qui plante au démarrage ou coupe le Wi-Fi oblige à repasser par l'USB.
+
 ## Si un test échoue
 
 | Ce que tu lis | Cause probable | À faire |

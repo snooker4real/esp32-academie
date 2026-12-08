@@ -30,8 +30,15 @@
 
 #include "camera_pins.h"
 
-const char* ssid_Router     =   "VOTRE_WIFI";
-const char* password_Router =   "VOTRE_MOT_DE_PASSE";
+#if __has_include("secrets.h")
+#include "secrets.h"
+#else
+#define WIFI_SSID "VOTRE_SSID"
+#define WIFI_PASSWORD "VOTRE_MOT_DE_PASSE_WIFI"
+#endif
+const char* ssid_Router     = WIFI_SSID;
+const char* password_Router = WIFI_PASSWORD;
+
 camera_config_t config;
 
 void startCameraServer();
