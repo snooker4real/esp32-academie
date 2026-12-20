@@ -177,7 +177,7 @@ def test_content_links_are_valid():
         assert all((server.SCHEMAS_DIR / f).is_file() for f in p.get("schemas", [])), p["id"]
         local = [l["url"].lstrip("/") for l in p.get("links", []) if l["url"].startswith("/")]
         assert all(u in server.STATIC_FILES or (u.startswith("combat/") and (server.COMBAT_DIR / "web" / u[7:]).is_file()) for u in local), p["id"]
-        assert "code" not in p or list((server.CODE_DIR / p["code"]).rglob("*.ino")), p["id"]
+        assert "code" not in p or server.read_sources(server.CODE_DIR / p["code"]), p["id"]
         assert all(s["title"] and s["items"] for s in p.get("spec", [])), p["id"]
     for n, pins in CONTENT["pins"].items():
         assert n in CHAPTERS, n
@@ -503,6 +503,9 @@ def test_project_code_is_served():
 
     try:
         assert "centrale_alarme.ino" in [f["name"] for f in get("project=centrale-alarme")["perso"]]
+        lampe = get("project=lampe-3d-home-assistant")["perso"]
+        assert {"README.md", "lampe-esphome.yaml", "automations-home-assistant.yaml", "secrets.exemple.yaml"} <= {f["name"] for f in lampe}
+        assert all(f["text"].strip() for f in lampe)
         assert get("project=inconnu") == {"perso": [], "freenove": []}
         assert get("chapter=7")["freenove"]
     finally:
@@ -543,12 +546,15 @@ def test_project_wiring_matches_its_sketch():
         if "code" not in p or "wiring" not in p:
             continue
         configs = sorted((server.CODE_DIR / p["code"]).rglob("config.h"))
-        assert configs, p["id"]
         defined = set()
-        for f in configs:
-            pins = re.findall(r"^#define PIN_\w+\s+(\d+)", f.read_text(encoding="utf-8"), re.M)
-            assert pins and len(set(pins)) == len(pins), f"{p['id']} : une broche sert deux fois dans {f.name}"
-            defined |= set(pins)
+        if configs:
+            for f in configs:
+                pins = re.findall(r"^#define PIN_\w+\s+(\d+)", f.read_text(encoding="utf-8"), re.M)
+                assert pins and len(set(pins)) == len(pins), f"{p['id']} : une broche sert deux fois dans {f.name}"
+                defined |= set(pins)
+        else:  # projet ESPHome : les broches vivent dans le YAML servi par le lecteur de code
+            text = "\n".join(f["text"] for f in server.read_sources(server.CODE_DIR / p["code"]))
+            defined = set(re.findall(r"GPIO(\d+)", text))
         wired = [m.group(1) for pin, _, _ in p["wiring"]["rows"] if (m := re.fullmatch(r"GPIO (\d+)", pin))]
         assert sorted(wired) == sorted(defined), f"{p['id']} : câblage {sorted(set(wired) ^ defined)} absent d'un côté"
         assert all(CONTENT["board"][g]["level"] != "bad" for g in defined), p["id"]
