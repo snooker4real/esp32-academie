@@ -2802,5 +2802,118 @@
       "ENSUITE · Monter le tout dans la boîte IP65 : plaque de pluie dehors, BH1750 sous le couvercle transparent, BME280 à l'abri avec une aération, passages de câbles étanchés"
     ],
     "stretch": "Recevoir une notification Home Assistant dès les premières gouttes, et suivre la pression pour prévoir la pluie."
+  },
+  {
+    "id": "lampe-3d-home-assistant",
+    "title": "Lampe 3D connectée Home Assistant (ESP32 + WS2812B)",
+    "level": 2,
+    "hours": 4,
+    "solder": "oui",
+    "print3d": "oui",
+    "image": "projets/lampe-3d-home-assistant.webp",
+    "requires": [
+      6,
+      32
+    ],
+    "summary": "L'abat-jour imprimé en 3D (lampe LED 001, PLA vert translucide) devient une vraie lumière Home Assistant : un ESP32 sous ESPHome pilote 24 LED WS2812B dans la base — couleurs, luminosité, effets et automatisations, sans dépendre du port USB de la TV. Le kit LED d'origine à télécommande est remplacé par le ruban adressable ; WLED reste une alternative avec le même câblage.",
+    "parts": [
+      "ESP32 du kit Freenove",
+      "Ruban ou anneau WS2812B 5 V (24 LED)",
+      "74AHCT125 (adaptateur de niveau logique)",
+      "Résistance 330 Ω",
+      "Condensateur 1000 µF / 10 V",
+      "Fusible 2 A ou PTC réarmable",
+      "Bouton poussoir",
+      "Mini plaque d'essai ou plaque perforée"
+    ],
+    "board": "ESP32-WROOM du kit Freenove. GPIO13 pour les données LED, GPIO14 pour le bouton local.",
+    "software": [
+      {
+        "name": "ESPHome (recommandé, natif Home Assistant)",
+        "url": "https://esphome.io/",
+        "note": "Configuration prête dans Code/Projets/lampe_3d_home_assistant/lampe-esphome.yaml. Premier flash USB, ensuite OTA."
+      },
+      {
+        "name": "WLED (alternative effets)",
+        "url": "https://install.wled.me/",
+        "note": "Même câblage, déclarer GPIO13 dans LED Preferences. Home Assistant le détecte aussi."
+      },
+      {
+        "name": "Home Assistant",
+        "url": "https://www.home-assistant.io/integrations/esphome/",
+        "note": "Entité light.lampe_3d : couleur, luminosité, effets, automatisations (exemples fournis)."
+      }
+    ],
+    "wiring": {
+      "board": "ESP32 Freenove",
+      "rows": [
+        [
+          "VIN / 5V",
+          "Alimentation 5 V / 3 A · +5 V (via fusible 2 A)",
+          "pwr"
+        ],
+        [
+          "GND",
+          "Alimentation · GND (masse commune ruban + ESP32 + 74AHCT125)",
+          "gnd"
+        ],
+        [
+          "GPIO13",
+          "74AHCT125 entrée 1A, sortie 1Y → résistance 330 Ω → WS2812B DIN",
+          "data"
+        ],
+        [
+          "GPIO14",
+          "Bouton poussoir → GND (pull-up interne)",
+          "data"
+        ]
+      ],
+      "note": "Le 74AHCT125 alimenté en 5 V convertit le signal 3,3 V de l'ESP32 au niveau attendu par le WS2812B. Condensateur 1000 µF entre +5 V et GND près du ruban. Jamais l'USB et le 5 V externe en même temps. Schéma complet : Code/Projets/lampe_3d_home_assistant/schema.svg"
+    },
+    "buy": [
+      {
+        "asin": "B088BRY2SH",
+        "qty": 1,
+        "note": "60 LED/m : 24 LED = 40 cm dans la base. Garde le reste pour d'autres projets."
+      },
+      {
+        "asin": "B0BYS9Y2B6",
+        "qty": 1,
+        "note": "5 V / 3 A : 24 LED à fond = 1,44 A théorique, plus l'ESP32. L'adaptateur reste hors de la lampe."
+      },
+      {
+        "asin": "B0DKJ5HKPM",
+        "qty": 1,
+        "note": "Connecteur à vis pour brancher l'alimentation sans souder la fiche."
+      },
+      {
+        "asin": "B01MSTV3EJ",
+        "qty": 1,
+        "optional": true,
+        "note": "Pour l'ESP32, le 74AHCT125 et le bouton dans la base."
+      }
+    ],
+    "links": [
+      {
+        "label": "Code et schéma du projet (dépôt)",
+        "url": "https://github.com/snooker4real/esp32-academie/tree/main/Code/Projets/lampe_3d_home_assistant"
+      },
+      {
+        "label": "Documentation ESPHome, bandeaux LED",
+        "url": "https://esphome.io/components/light/esp32_rmt_led_strip.html"
+      }
+    ],
+    "steps": [
+      "Choisir ESPHome (natif Home Assistant) ou WLED (effets) : le câblage est identique, seul le firmware change",
+      "Hors tension, câbler selon le schéma : fusible 2 A sur le +5 V, masse commune, condensateur 1000 µF près du ruban",
+      "Relier GPIO13 au 74AHCT125 (1A), sa sortie 1Y via 330 Ω au DIN du WS2812B ; bouton entre GPIO14 et GND",
+      "Multimètre : pas de court-circuit +5 V/GND, polarité vérifiée, 5 V mesurés avant de brancher la carte",
+      "Flasher ESPHome en USB (lampe-esphome.yaml, secrets dans secrets.yaml hors dépôt), puis débrancher l'USB avant le 5 V externe",
+      "Home Assistant découvre light.lampe_3d : tester couleur unie à 20 % de luminosité, vérifier le sens DIN et qu'aucune LED ne chauffe",
+      "Monter à 80 % maximum, test thermique 30 min : la base doit rester tiède, le PLA ramollit vers 55-60 °C",
+      "Fermer la base en gardant une aération et un anti-arrachement sur le câble 5 V",
+      "Ajouter les automatisations : coucher du soleil, maison vide, ambiance dodo, fin d'impression 3D"
+    ],
+    "stretch": "Ajouter un capteur de lumière BH1750 pour adapter la luminosité à la pièce, ou synchroniser la lampe avec les Hue du salon dans Home Assistant."
   }
 ]
