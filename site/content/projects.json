@@ -2805,6 +2805,7 @@
   },
   {
     "id": "lampe-3d-home-assistant",
+    "code": "Projets/lampe_3d_home_assistant",
     "title": "Lampe 3D connectée Home Assistant (ESP32 + WS2812B)",
     "level": 2,
     "hours": 4,
