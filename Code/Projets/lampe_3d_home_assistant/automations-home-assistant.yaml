@@ -1,0 +1,70 @@
+# Exemples d'automatisations Home Assistant pour light.lampe_3d.
+# À coller dans Paramètres > Automatisations (mode YAML) ou automations.yaml.
+# Adapter les entités (personnes, imprimante) à ton installation.
+
+- alias: "Lampe 3D — allumage au coucher du soleil"
+  trigger:
+    - platform: sun
+      event: sunset
+      offset: "-00:15:00"
+  condition:
+    - condition: state
+      entity_id: person.cindano
+      state: "home"
+  action:
+    - service: light.turn_on
+      target:
+        entity_id: light.lampe_3d
+      data:
+        brightness_pct: 60
+        rgb_color: [0, 255, 120]
+        transition: 5
+
+- alias: "Lampe 3D — extinction quand la maison est vide"
+  trigger:
+    - platform: state
+      entity_id: zone.home
+      to: "0"
+      for: "00:05:00"
+  action:
+    - service: light.turn_off
+      target:
+        entity_id: light.lampe_3d
+
+- alias: "Lampe 3D — ambiance dodo"
+  trigger:
+    - platform: time
+      at: "23:30:00"
+  condition:
+    - condition: state
+      entity_id: light.lampe_3d
+      state: "on"
+  action:
+    - service: light.turn_on
+      target:
+        entity_id: light.lampe_3d
+      data:
+        brightness_pct: 15
+        rgb_color: [255, 30, 0]
+        transition: 30
+
+# Adapter le capteur de statut à ton intégration Bambu Lab.
+- alias: "Lampe 3D — impression terminée"
+  trigger:
+    - platform: state
+      entity_id: sensor.bambu_lab_a1_mini_statut
+      to: "finish"
+  action:
+    - service: light.turn_on
+      target:
+        entity_id: light.lampe_3d
+      data:
+        brightness_pct: 80
+        rgb_color: [0, 255, 0]
+        effect: "Respiration"
+    - delay: "00:00:20"
+    - service: light.turn_on
+      target:
+        entity_id: light.lampe_3d
+      data:
+        effect: "none"

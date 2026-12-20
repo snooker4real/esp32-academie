@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="520" viewBox="0 0 980 520" font-family="sans-serif" font-size="15">
+<rect width="980" height="520" fill="#0f172a"/>
+<text x="30" y="40" fill="#e2e8f0" font-size="22" font-weight="bold">Lampe 3D — ESP32 + WS2812B + Home Assistant</text>
+<g fill="#1e293b" stroke="#38bdf8" stroke-width="2">
+<rect x="30" y="90" width="200" height="120" rx="10"/>
+<rect x="330" y="80" width="220" height="150" rx="10"/>
+<rect x="330" y="300" width="220" height="110" rx="10"/>
+<rect x="680" y="110" width="260" height="150" rx="10"/>
+</g>
+<g fill="#e2e8f0">
+<text x="50" y="125">Alimentation 5 V / 3 A</text><text x="50" y="150">secteur (hors lampe)</text>
+<text x="50" y="185" fill="#f87171">+5 V → fusible 2 A</text><text x="50" y="210" fill="#94a3b8">GND commun</text>
+<text x="355" y="115">ESP32 (Freenove)</text><text x="355" y="145">VIN/5V ← +5 V</text>
+<text x="355" y="170">GND ← GND</text><text x="355" y="195" fill="#4ade80">GPIO13 → données</text>
+<text x="355" y="220" fill="#facc15">GPIO14 ← bouton → GND</text>
+<text x="355" y="335">74AHCT125 (niveau logique)</text><text x="355" y="362">VCC 5 V · GND · /OE=GND</text>
+<text x="355" y="389">1A ← GPIO13 · 1Y → 330 Ω</text>
+<text x="705" y="145">WS2812B 24 LED (base lampe)</text><text x="705" y="175">+5 V · GND · DIN</text>
+<text x="705" y="205">condensateur 1000 µF / 10 V</text><text x="705" y="230">entre +5 V et GND, près du ruban</text>
+</g>
+<g stroke="#f87171" stroke-width="3" fill="none"><path d="M230 150 H330 M550 140 H680"/></g>
+<g stroke="#94a3b8" stroke-width="3" fill="none"><path d="M230 200 H330 M550 190 H680"/></g>
+<g stroke="#4ade80" stroke-width="3" fill="none"><path d="M440 230 V300 M550 360 H640 V215 H680"/></g>
+<text x="30" y="470" fill="#facc15">Jamais USB + 5 V externe en même temps · luminosité ≤ 80 % (PLA) · aucun 230 V dans la lampe</text>
+</svg>
