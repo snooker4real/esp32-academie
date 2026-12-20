@@ -40,7 +40,7 @@ STATUS_LABELS = {"todo": "À faire", "doing": "En cours", "done": "Fait"}
 CHAPTERS = json.loads(CHAPTERS_FILE.read_text(encoding="utf-8"))
 CHAPTER_NUMS = {str(c["num"]) for c in CHAPTERS}
 SECRET_LINE = re.compile(r"(ssid|passw|psk|token|api_?key|softap|wifi\.begin)", re.I)
-CODE_SUFFIXES = {".ino", ".h", ".cpp", ".c", ".py", ".html", ".js"}
+CODE_SUFFIXES = {".ino", ".h", ".cpp", ".c", ".py", ".html", ".js", ".yaml", ".yml", ".md"}
 STATIC_FILES = {
     "index.html": "text/html; charset=utf-8",
     "game.js": "application/javascript; charset=utf-8",
