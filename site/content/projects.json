@@ -2916,5 +2916,172 @@
       "Ajouter les automatisations : coucher du soleil, maison vide, ambiance dodo, fin d'impression 3D"
     ],
     "stretch": "Ajouter un capteur de lumière BH1750 pour adapter la luminosité à la pièce, ou synchroniser la lampe avec les Hue du salon dans Home Assistant."
+  },
+  {
+    "id": "bras-robotique-5dof",
+    "code": "Projets/bras_robotique_5dof",
+    "title": "Bras robotique 5 DOF MakerWorld (ESP32 + PCA9685 + DRV8825)",
+    "level": 3,
+    "hours": 16,
+    "solder": "oui",
+    "print3d": "oui",
+    "image": "projets/bras-robotique-5dof.webp",
+    "real": "projets/bras-robotique-5dof-reel.webp",
+    "requires": [
+      18,
+      19,
+      20,
+      36
+    ],
+    "summary": "Le bras 5 DOF MakerWorld 2911009, prévu pour un Arduino UNO, est adapté à ton ESP32-WROOM du kit Freenove : trois RDS3225 et le SG90 de pince passent par un PCA9685 en I2C, le NEMA17 de base par un DRV8825. Le firmware démarre sorties coupées, exige ARM puis une consigne explicite, limite angles et vitesses et coupe OE/ENABLE sur STOP ou arrêt d'urgence. Projet en attente des actionneurs et de l'alimentation de puissance : le petit servo et le pas à pas du kit ne suffisent pas.",
+    "parts": [
+      "ESP32-WROOM du kit Freenove (le tien, sans PSRAM)",
+      "Câble USB, breadboard/mini plaque et câbles Dupont déjà reçus",
+      "Résistances 10 kΩ du kit pour OE, ENABLE et contacts NF",
+      "Bambu Lab A1 Mini et PLA blanc/vert déjà en main",
+      "Petit servomoteur du kit pour apprendre, pas pour porter le bras"
+    ],
+    "board": "ESP32-WROOM du kit Freenove. I2C GPIO21/22, PCA9685 OE GPIO27, DRV8825 STEP/DIR/ENABLE GPIO26/25/33, arrêt GPIO32, home GPIO13.",
+    "software": [
+      {
+        "name": "Arduino IDE + cœur ESP32",
+        "url": "https://www.arduino.cc/en/software",
+        "note": "Choisir la carte ESP32-WROOM/DevKit correspondante. Téléverser avec les rails moteurs coupés."
+      },
+      {
+        "name": "Adafruit PWM Servo Driver Library",
+        "url": "https://github.com/adafruit/Adafruit-PWM-Servo-Driver-Library",
+        "note": "Pilote le PCA9685 en I2C. Le sketch fourni fixe 50 Hz et des impulsions prudentes à calibrer."
+      },
+      {
+        "name": "Modèle MakerWorld 2911009",
+        "url": "https://makerworld.com/en/models/2911009-fully-functional-5-dof-robot-arm",
+        "note": "13 pièces imprimées, BOM mécanique d'origine et photos de montage. Vérifier dimensions, entraxes et longueurs avant impression."
+      },
+      {
+        "name": "Code ESP32 du projet",
+        "url": "https://github.com/snooker4real/esp32-academie/tree/main/Code/Projets/bras_robotique_5dof",
+        "note": "README, schéma, config.h et sketch série ARM/STOP/CENTER/SERVO/BASE."
+      }
+    ],
+    "wiring": {
+      "board": "ESP32-WROOM Freenove",
+      "rows": [
+        [
+          "GPIO 21",
+          "PCA9685 · SDA",
+          "i2c"
+        ],
+        [
+          "GPIO 22",
+          "PCA9685 · SCL",
+          "clk"
+        ],
+        [
+          "GPIO 27",
+          "PCA9685 · OE actif bas, pull-up 10 kΩ vers 3V3",
+          "data"
+        ],
+        [
+          "GPIO 26",
+          "DRV8825 · STEP",
+          "data"
+        ],
+        [
+          "GPIO 25",
+          "DRV8825 · DIR",
+          "data"
+        ],
+        [
+          "GPIO 33",
+          "DRV8825 · ENABLE actif bas, pull-up 10 kΩ vers 3V3",
+          "data"
+        ],
+        [
+          "GPIO 32",
+          "Contact auxiliaire NF d'arrêt d'urgence vers GND",
+          "data"
+        ],
+        [
+          "GPIO 13",
+          "Fin de course base NF vers GND, recommandé",
+          "data"
+        ],
+        [
+          "3V3",
+          "PCA9685 · VCC logique uniquement",
+          "pwr"
+        ],
+        [
+          "GND",
+          "Masse commune ESP32, PCA9685, DRV8825 et alimentations",
+          "gnd"
+        ]
+      ],
+      "note": "PCA9685 bornier V+ : rail servos séparé 5,8–6,0 V, jamais 12/18 V et jamais l'ESP32. Canaux 0 épaule, 1 coude, 2 poignet, 3 pince. DRV8825 VMOT : 12 V avec 100 µF au plus près, M0=GND, M1=GND, M2=3V3 pour 1/16 pas, RESET/SLEEP au niveau haut selon module. Régler Vref/courant avant de brancher le NEMA17. L'arrêt matériel coupe les rails moteurs ; GPIO32 ne fait que le signaler. Schéma : Code/Projets/bras_robotique_5dof/schema.svg"
+    },
+    "buy": [
+      {
+        "asin": "B08BCRZZS3",
+        "qty": 1,
+        "note": "Inserts M3 du modèle, environ 30–35. Vérifier diamètre de trou et longueur avant de les enfoncer dans le PLA/PETG."
+      },
+      {
+        "asin": "B0DQXVS4FW",
+        "qty": 1,
+        "note": "Inserts M2 pour les cartes, 4 demandés. Vérifier le format exact des logements du modèle."
+      },
+      {
+        "asin": "B0B3MGZ7T2",
+        "qty": 1,
+        "optional": true,
+        "note": "Vis M3 seulement : le modèle demande aussi M2, M4 et M5 en longueurs à confirmer dans ses fichiers."
+      },
+      {
+        "asin": "B0FS1FN2H4",
+        "qty": 1,
+        "note": "Rail logique 5 V depuis le 12 V si tu n'alimentes pas l'ESP32 en USB. Il ne remplace pas le convertisseur fort courant 5,8–6,0 V des servos."
+      },
+      {
+        "asin": "B0D4ZB6D5D",
+        "qty": 1,
+        "optional": true,
+        "note": "PLA noir optionnel : tu as déjà du PLA blanc et vert. PETG possible pour les pièces chargées si le profil du modèle le prévoit."
+      },
+      {
+        "asin": "B09B3GRVTM",
+        "qty": 1,
+        "optional": true,
+        "note": "Pour inserts et câblage de puissance si tu n'as pas déjà un fer adapté."
+      }
+    ],
+    "links": [
+      {
+        "label": "MakerWorld 2911009 — Fully Functional 5-DOF Robot Arm",
+        "url": "https://makerworld.com/en/models/2911009-fully-functional-5-dof-robot-arm"
+      },
+      {
+        "label": "Code et schéma ESP32 (dépôt)",
+        "url": "https://github.com/snooker4real/esp32-academie/tree/main/Code/Projets/bras_robotique_5dof"
+      },
+      {
+        "label": "Bibliothèque PCA9685 Adafruit",
+        "url": "https://github.com/adafruit/Adafruit-PWM-Servo-Driver-Library"
+      }
+    ],
+    "steps": [
+      "Possédé : ESP32-WROOM, Dupont, plaques d'essai, résistances 10 kΩ, A1 Mini et PLA. Manquant : 3 RDS3225 180°, 1 SG90 180°, NEMA17, PCA9685, DRV8825, alimentation 12 V/10 A, convertisseur servos 5,8–6,0 V fort courant, plateau 6 pouces 8 trous, roulements, inserts/vis, arrêt NF, fusibles et condensateurs",
+      "Télécharger le modèle MakerWorld et confirmer dimensions des 13 pièces, entraxes du plateau, roulements, arbre/longueur du NEMA17 et toutes les longueurs de vis avant impression ou achat",
+      "Imprimer en PLA ou PETG selon le modèle, poser les inserts sans déformer les logements et assembler la mécanique sans forcer les axes",
+      "Hors tension, câbler la logique 3,3 V : PCA9685 VCC sur 3V3, SDA/SCL GPIO21/22, OE GPIO27 tiré haut, DRV8825 STEP/DIR/ENABLE GPIO26/25/33",
+      "Régler les convertisseurs au multimètre avant branchement : 5,8–6,0 V pour le bornier V+ servos, 5,0 V pour la logique si VIN est utilisé ; fusibles par branche et masse commune en étoile",
+      "Installer l'arrêt d'urgence matériel en coupure des rails moteurs et son contact auxiliaire NF sur GPIO32 ; tester que OE et ENABLE restent hauts au boot et après STOP",
+      "Régler le courant/Vref du DRV8825 selon le module et le NEMA17 avant de brancher le moteur ; ne jamais débrancher le moteur sous tension",
+      "Alimenter seulement la logique, téléverser le sketch, vérifier le PCA9685 en I2C puis ARM sans CENTER : aucun servo ne doit bouger",
+      "Calibrer un servo à la fois, corne démontée ou bras soutenu, trouver centre et butées sans forcer puis ajuster impulsions et limites dans config.h",
+      "Tester le NEMA17 seul à vide, installer un fin de course de base si possible, puis de petits mouvements BASE et SERVO en surveillant tension et températures",
+      "Monter la charge progressivement ; si un servo bloque, STOP et couper les rails avant de toucher au bras"
+    ],
+    "stretch": "Ajouter une page web locale à homme mort, un joystick du kit, l'enregistrement de poses, puis seulement ensuite la cinématique inverse. Le récepteur RadioMaster d'origine demande d'abord d'identifier PWM/SBUS/CRSF et d'adapter les niveaux 5 V vers l'ESP32."
   }
 ]
