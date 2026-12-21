@@ -116,3 +116,50 @@ bras réel, pas des constantes universelles des RDS3225/SG90.
 6. Monter les cornes, soutenir le bras, tester `CENTER` puis de petits angles.
 7. Ajouter la charge progressivement en surveillant tension, température des
    servos/drivers/convertisseurs et chutes de tension.
+
+## Version Bambu Lab A1 Mini (découpée, sans changement d'échelle)
+
+Modèle d'origine : MakerWorld 2911009 « Fully Functional 5-DOF Robot Arm »
+par **Zalan** (métadonnées du 3MF : licence BY). Cette section ne redistribue
+aucun fichier du modèle ni fichier adapté : seulement les paramètres de coupe
+reproductibles, à appliquer sur les fichiers téléchargés depuis MakerWorld.
+
+Le profil MakerWorld vise la A1 (pas la Mini), 5 plaques, 29,1 h, 831 g.
+Mesuré sur les maillages placés : `BottomPlate` 216×146×42,5 mm,
+`BaseCover` 216×146×65 mm et `LowerArm` 182,8 mm de haut dépassent le volume
+180×180×180 mm de la A1 Mini. Réduire l'échelle est interdit : les entraxes
+servos RDS3225/SG90, la fixation NEMA17 et le plateau tournant 6 pouces
+doivent rester exacts.
+
+Adaptation appliquée (coordonnées des pièces placées, origine coin bas-gauche) :
+
+- `BottomPlate` coupée à x=112 mm, entre les trous de capot Ø6 (x≈74 et 144)
+  et hors de la tour centrale : tenon central y=60–86 mm prolongé jusqu'à
+  x=124 mm, mortaise avec 0,3 mm de jeu latéral et en bout, plus 2 éclisses
+  extérieures 80×3×5 mm collées sur les bords avant/arrière.
+- `BaseCover` coupée à x=108 mm, à mi-distance des trous de vis Ø4,1
+  (x≈73 et 143) : éclisses extérieures arrière 80×3×40 mm, avant basse
+  80×3×10 mm sous les passages de câbles (z≈15–34), dessus 60×16×3 mm.
+  Rien ne dépasse dans la cavité de la base rotative.
+- `LowerArm` coupé horizontalement à z=90 mm (hauteurs 90 et 92,8 mm) :
+  manchon d'alignement interne Ø39/Ø32×56 mm, collé 28 mm dans chaque moitié
+  (passage interne d'origine Ø39,6 mm, jeu radial ≈0,3 mm), passage de
+  câbles de 32 mm conservé.
+- `SwivelBase` (139×139×66), `UpperArm` (142,8 mm de haut), `Wrist` et la
+  pince tiennent tels quels, orientations d'origine conservées.
+
+Tranchage PLA monocolore 0,20 mm, 3 parois, 15 % gyroid, supports
+arborescents sur plateau uniquement, plateau PEI texturé, bordure auto 5 mm :
+8 plaques, de 1 h 45 à 5 h 41, total estimé **30 h 16 et 853 g de PLA**
+(prévoir une bobine pleine dédiée). Les 8 fichiers
+`bras-robotique-plaque-1…8-*.gcode.3mf` sont dans le cache de la A1 Mini de
+Jonathan, vérifiés par re-téléchargement SHA-256, **impression non lancée**.
+
+Assemblage : présentation à sec, ponçage léger des faces de coupe, collage
+BottomPlate (tenon/mortaise puis éclisses, face inférieure plane), BaseCover
+(bord à bord puis éclisses extérieures), manchon LowerArm aligné sur les axes ;
+polymérisation à plat avant inserts, plateau 6 pouces et NEMA17. Retirer les
+supports des cavités servos et passages de câbles. Les composants manquants
+(servos, NEMA17, PCA9685, DRV8825, alimentations, plateau, roulements,
+inserts/vis, arrêt NF) restent ceux listés plus haut : imprimer ne suffit pas
+à faire fonctionner le bras.
