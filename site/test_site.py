@@ -506,8 +506,12 @@ def test_project_code_is_served():
         lampe = get("project=lampe-3d-home-assistant")["perso"]
         assert {"README.md", "lampe-esphome.yaml", "automations-home-assistant.yaml", "secrets.exemple.yaml"} <= {f["name"] for f in lampe}
         assert all(f["text"].strip() for f in lampe)
+        bras = get("project=bras-robotique-5dof")["perso"]
+        assert {"README.md", "bras_robotique_5dof.ino", "config.h"} <= {f["name"] for f in bras}
+        assert all(f["text"].strip() for f in bras)
         assert get("project=inconnu") == {"perso": [], "freenove": []}
-        assert get("chapter=7")["freenove"]
+        if server.FREENOVE_ROOT.is_dir():  # le kit Freenove n'est pas dans le dépôt GitHub
+            assert get("chapter=7")["freenove"]
     finally:
         httpd.shutdown()
 
@@ -555,7 +559,7 @@ def test_project_wiring_matches_its_sketch():
         else:  # projet ESPHome : les broches vivent dans le YAML servi par le lecteur de code
             text = "\n".join(f["text"] for f in server.read_sources(server.CODE_DIR / p["code"]))
             defined = set(re.findall(r"GPIO(\d+)", text))
-        wired = [m.group(1) for pin, _, _ in p["wiring"]["rows"] if (m := re.fullmatch(r"GPIO (\d+)", pin))]
+        wired = [m.group(1) for pin, _, _ in p["wiring"]["rows"] if (m := re.fullmatch(r"GPIO ?(\d+)", pin))]
         assert sorted(wired) == sorted(defined), f"{p['id']} : câblage {sorted(set(wired) ^ defined)} absent d'un côté"
         assert all(CONTENT["board"][g]["level"] != "bad" for g in defined), p["id"]
         assert all(kind in ("pwr", "gnd", "data", "i2c", "clk") for _, _, kind in p["wiring"]["rows"]), p["id"]

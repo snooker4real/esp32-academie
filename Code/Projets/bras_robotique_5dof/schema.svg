@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760">
+  <rect width="1200" height="760" fill="#0b1220"/>
+  <text x="40" y="52" fill="#f8fafc" font-family="sans-serif" font-size="34" font-weight="700">Bras 5 DOF — ESP32-WROOM</text>
+  <text x="40" y="88" fill="#cbd5e1" font-family="sans-serif" font-size="19">Logique 3,3 V séparée des rails moteurs · masses communes · sorties coupées au boot</text>
+
+  <g font-family="sans-serif" font-size="19">
+    <rect x="70" y="150" width="250" height="430" rx="18" fill="#164e63" stroke="#67e8f9" stroke-width="3"/>
+    <text x="195" y="198" text-anchor="middle" fill="white" font-size="25" font-weight="700">ESP32-WROOM</text>
+    <text x="100" y="250" fill="white">GPIO21 SDA</text>
+    <text x="100" y="292" fill="white">GPIO22 SCL</text>
+    <text x="100" y="334" fill="white">GPIO27 OE</text>
+    <text x="100" y="376" fill="white">GPIO26 STEP</text>
+    <text x="100" y="418" fill="white">GPIO25 DIR</text>
+    <text x="100" y="460" fill="white">GPIO33 ENABLE</text>
+    <text x="100" y="502" fill="white">GPIO32 arrêt NF</text>
+    <text x="100" y="544" fill="white">GPIO13 home NF</text>
+
+    <rect x="470" y="140" width="290" height="210" rx="18" fill="#365314" stroke="#a3e635" stroke-width="3"/>
+    <text x="615" y="188" text-anchor="middle" fill="white" font-size="25" font-weight="700">PCA9685</text>
+    <text x="500" y="232" fill="white">VCC = 3V3 logique</text>
+    <text x="500" y="272" fill="white">V+ = 5,8–6,0 V servos</text>
+    <text x="500" y="312" fill="white">0 épaule · 1 coude</text>
+    <text x="500" y="340" fill="white">2 poignet · 3 pince</text>
+
+    <rect x="470" y="410" width="290" height="210" rx="18" fill="#7c2d12" stroke="#fb923c" stroke-width="3"/>
+    <text x="615" y="458" text-anchor="middle" fill="white" font-size="25" font-weight="700">DRV8825</text>
+    <text x="500" y="502" fill="white">VMOT = 12 V + 100 µF</text>
+    <text x="500" y="542" fill="white">M0/M1 = GND · M2 = 3V3</text>
+    <text x="500" y="582" fill="white">1/16 pas · Vref à régler</text>
+
+    <rect x="900" y="140" width="230" height="210" rx="18" fill="#1e3a8a" stroke="#93c5fd" stroke-width="3"/>
+    <text x="1015" y="190" text-anchor="middle" fill="white" font-size="23" font-weight="700">3× RDS3225</text>
+    <text x="1015" y="235" text-anchor="middle" fill="white">+ SG90 pince</text>
+    <text x="1015" y="285" text-anchor="middle" fill="#bfdbfe">rail servo dédié</text>
+    <text x="1015" y="320" text-anchor="middle" fill="#bfdbfe">1000 µF près PCA</text>
+
+    <rect x="900" y="410" width="230" height="210" rx="18" fill="#581c87" stroke="#d8b4fe" stroke-width="3"/>
+    <text x="1015" y="465" text-anchor="middle" fill="white" font-size="25" font-weight="700">NEMA17</text>
+    <text x="1015" y="515" text-anchor="middle" fill="white">base rotative</text>
+    <text x="1015" y="560" text-anchor="middle" fill="#e9d5ff">jamais débrancher</text>
+    <text x="1015" y="590" text-anchor="middle" fill="#e9d5ff">sous tension</text>
+  </g>
+
+  <g stroke="#e2e8f0" stroke-width="4" fill="none">
+    <path d="M320 240 H470"/><path d="M320 300 H470"/><path d="M320 365 H470"/>
+    <path d="M320 450 H470"/><path d="M320 495 H470"/><path d="M320 540 H470"/>
+    <path d="M760 245 H900"/><path d="M760 515 H900"/>
+  </g>
+  <rect x="70" y="640" width="1060" height="72" rx="14" fill="#450a0a" stroke="#f87171" stroke-width="3"/>
+  <text x="600" y="670" text-anchor="middle" fill="#fecaca" font-family="sans-serif" font-size="20" font-weight="700">Arrêt d'urgence matériel : couper les rails moteurs, pas seulement signaler GPIO32</text>
+  <text x="600" y="700" text-anchor="middle" fill="#fecaca" font-family="sans-serif" font-size="18">Ne jamais mettre 12/18 V sur V+ du PCA9685 · régler les convertisseurs au multimètre avant branchement</text>
+</svg>
