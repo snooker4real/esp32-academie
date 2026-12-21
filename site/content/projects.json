@@ -2812,6 +2812,7 @@
     "solder": "oui",
     "print3d": "oui",
     "image": "projets/lampe-3d-home-assistant.webp",
+    "real": "projets/lampe-3d-home-assistant-reel.webp",
     "requires": [
       6,
       32
