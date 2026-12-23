@@ -27,37 +27,65 @@ function resetProjectFilters() {
   render("project-search");
 }
 
-function projectFilterSelect(key, label, options) {
-  return h("label", { class: "project-filters__field" },
-    h("span", {}, label),
-    h("select", {
-      "data-fid": `project-filter-${key}`,
-      onchange: e => { projectFilters[key] = e.target.value; render(`project-filter-${key}`); },
-    }, options.map(([value, text]) => h("option", { value, selected: projectFilters[key] === value }, text))));
+// Chips à choix unique (niveau, durée) : même langage que les .pill des autres pages.
+function projectFilterChips(key, label, options) {
+  return h("div", { class: "project-filters__group", role: "group", "aria-label": label },
+    h("span", { class: "project-filters__legend", "aria-hidden": "true" }, label),
+    h("div", { class: "project-filters__chips" },
+      options.map(([value, text]) => h("button", {
+        class: "pill project-filters__chip", type: "button",
+        "aria-pressed": String(projectFilters[key] === value),
+        "data-fid": `project-filter-${key}-${value}`,
+        onclick: () => { projectFilters[key] = value; render(`project-filter-${key}-${value}`); },
+      }, text))));
+}
+
+// Switch on/off : activé = la contrainte s'applique (« sans… »), désactivé = tous les projets.
+// projectMatches reste inchangé, le switch ne fait que poser/retirer la valeur du filtre.
+function projectFilterSwitch(key, onValue, label, hint) {
+  const on = projectFilters[key] === onValue;
+  return h("button", {
+    class: `project-filters__switch${on ? " is-on" : ""}`, type: "button", role: "switch",
+    "aria-checked": String(on), "aria-label": label,
+    "data-fid": `project-filter-${key}`,
+    onclick: () => { projectFilters[key] = on ? "all" : onValue; render(`project-filter-${key}`); },
+  },
+    h("span", { class: "project-filters__switch-text" },
+      h("span", { class: "project-filters__switch-label" }, label),
+      h("span", { class: "project-filters__switch-hint" }, hint)),
+    h("span", { class: "project-filters__track", "aria-hidden": "true" },
+      h("span", { class: "project-filters__thumb" })));
 }
 
 function projectFilterBar(shown, total) {
+  const active = projectFiltersActive();
   return h("section", { class: "project-filters glass", "aria-label": "Filtrer les projets" },
-    h("label", { class: "project-filters__field project-filters__search" },
-      h("span", {}, "Recherche"),
-      h("input", {
-        type: "search", value: state.q, placeholder: "Titre, résumé ou pièce…", "data-fid": "project-search",
-        oninput: e => {
-          state.q = e.target.value;
-          const globalSearch = document.getElementById("search");
-          if (globalSearch) globalSearch.value = state.q;
-          render("project-search");
-        },
-      })),
-    projectFilterSelect("level", "Niveau", [["all", "Tous les niveaux"], ["1", "Niveau 1 · Débutant"], ["2", "Niveau 2 · Intermédiaire"], ["3", "Niveau 3 · Avancé"]]),
-    projectFilterSelect("hours", "Durée", [["all", "Toutes les durées"], ["short", "4 h ou moins"], ["medium", "5 à 8 h"], ["long", "Plus de 8 h"]]),
-    projectFilterSelect("solder", "Soudure", [["all", "Soudure : indifférent"], ["non", "Sans soudure"], ["oui", "Avec soudure"]]),
-    projectFilterSelect("print3d", "Impression 3D", [["all", "Impression 3D : indifférent"], ["non", "Sans impression 3D"], ["oui", "Avec impression 3D"]]),
-    projectFilterSelect("buy", "Achats", [["all", "Achats : indifférent"], ["none", "Sans achat listé"], ["listed", "Achats listés"]]),
-    h("div", { class: "project-filters__foot" },
+    h("div", { class: "project-filters__top" },
+      h("label", { class: "search project-filters__search" },
+        h("span", { class: "search__icon", "aria-hidden": "true", html: icon("search", "icon--sm") }),
+        h("span", { class: "visually-hidden" }, "Rechercher un projet"),
+        h("input", {
+          type: "search", value: state.q, placeholder: "Titre, résumé ou pièce…", "data-fid": "project-search",
+          oninput: e => {
+            state.q = e.target.value;
+            const globalSearch = document.getElementById("search");
+            if (globalSearch) globalSearch.value = state.q;
+            render("project-search");
+          },
+        })),
       h("p", { class: "project-filters__count", "aria-live": "polite" },
-        `${shown} projet${shown > 1 ? "s" : ""} affiché${shown > 1 ? "s" : ""} sur ${total}`),
-      h("button", { class: "btn project-filters__reset", type: "button", disabled: !projectFiltersActive(), onclick: resetProjectFilters }, "Réinitialiser")));
+        h("strong", {}, `${shown}`), ` / ${total} projet${total > 1 ? "s" : ""}`),
+      h("button", {
+        class: "link-btn project-filters__reset", type: "button", disabled: !active,
+        "data-fid": "project-filters-reset", onclick: resetProjectFilters,
+      }, "Réinitialiser")),
+    h("div", { class: "project-filters__groups" },
+      projectFilterChips("level", "Niveau", [["all", "Tous"], ["1", "1 · Débutant"], ["2", "2 · Intermédiaire"], ["3", "3 · Avancé"]]),
+      projectFilterChips("hours", "Durée", [["all", "Toutes"], ["short", "≤ 4 h"], ["medium", "5 à 8 h"], ["long", "> 8 h"]])),
+    h("div", { class: "project-filters__switches" },
+      projectFilterSwitch("solder", "non", "Sans soudure", "Aucun fer à souder"),
+      projectFilterSwitch("print3d", "non", "Sans impression 3D", "Aucune pièce à imprimer"),
+      projectFilterSwitch("buy", "none", "Sans achat listé", "Que des pièces du kit")));
 }
 
 function renderProjects() {
