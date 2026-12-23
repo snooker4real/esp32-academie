@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
+<rect width="960" height="540" fill="#0b1020"/>
+<text x="40" y="50" fill="#fff" font-family="sans-serif" font-size="26">Bras 6 axes 1134925 — ESP32 + PCA9685 + 7 servos</text>
+<g font-family="sans-serif" font-size="18" fill="#dbeafe">
+<rect x="60" y="120" width="220" height="260" rx="14" fill="#16213f" stroke="#38bdf8"/>
+<text x="90" y="160">ESP32-WROOM</text><text x="90" y="210">GPIO21 SDA</text><text x="90" y="250">GPIO22 SCL</text>
+<text x="90" y="290">GPIO27 OE</text><text x="90" y="330">3V3 / GND</text>
+<rect x="380" y="120" width="220" height="260" rx="14" fill="#16213f" stroke="#a3e635"/>
+<text x="410" y="160">PCA9685</text><text x="410" y="210">VCC = 3,3 V logique</text>
+<text x="410" y="250">V+ = rail servos 5 V</text><text x="410" y="290">OE pull-up 10 kΩ</text>
+<rect x="680" y="90" width="230" height="150" rx="14" fill="#2a1608" stroke="#fb923c"/>
+<text x="705" y="130">Alim 5 V / 10 A</text><text x="705" y="170">KCD1 + fusible 10 A</text><text x="705" y="205">4700 µF / 10 V</text>
+<rect x="680" y="290" width="230" height="170" rx="14" fill="#16213f" stroke="#f472b6"/>
+<text x="705" y="330">Canaux 0-3 : MG996R x4</text><text x="705" y="370">Canaux 4-6 : MG90S x3</text>
+<text x="705" y="415">Masse commune partout</text>
+</g>
+<g stroke="#e5e7eb" stroke-width="3"><path d="M280 200 H380"/><path d="M280 240 H380"/><path d="M280 285 H380"/><path d="M600 250 H680"/><path d="M795 240 V290"/></g>
+<text x="40" y="500" fill="#fca5a5" font-family="sans-serif" font-size="18">Jamais alimenter les servos par l'ESP32 ou l'USB. KCD1 = arrêt matériel du rail servos.</text>
+</svg>
