@@ -3086,5 +3086,97 @@
       "Monter la charge progressivement ; si un servo bloque, STOP et couper les rails avant de toucher au bras"
     ],
     "stretch": "Ajouter une page web locale à homme mort, un joystick du kit, l'enregistrement de poses, puis seulement ensuite la cinématique inverse. Le récepteur RadioMaster d'origine demande d'abord d'identifier PWM/SBUS/CRSF et d'adapter les niveaux 5 V vers l'ESP32."
+  },
+  {
+    "board": "ESP32-WROOM Freenove. I2C GPIO21/22, PCA9685 OE GPIO27. Canaux 0-3 MG996R, 4-6 MG90S.",
+    "buy": [],
+    "code": "Projets/bras_robotique_6_axes_1134925",
+    "hours": 12,
+    "id": "bras-robotique-6-axes-1134925",
+    "image": "projets/bras-robotique-5dof.webp",
+    "level": 3,
+    "links": [
+      {
+        "label": "MakerWorld 1134925 — Robotic Arm with Servo & Arduino (Emre Kalem)",
+        "url": "https://makerworld.com/en/models/1134925-robotic-arm-with-servo-arduino"
+      }
+    ],
+    "parts": [
+      "ESP32-WROOM du kit Freenove (le tien, sans PSRAM), remplace l'Arduino Uno/Mega d'origine",
+      "Mini plaque d'essai et câbles Dupont déjà reçus",
+      "Résistance 10 kΩ du kit pour OE du PCA9685",
+      "Joystick du kit pour un contrôle manuel ultérieur",
+      "Bambu Lab A1 Mini et PLA déjà en main"
+    ],
+    "print3d": "oui",
+    "requires": [
+      18,
+      19,
+      20,
+      36
+    ],
+    "software": [
+      {
+        "name": "Arduino IDE + cœur ESP32",
+        "note": "Téléverser rails servos coupés.",
+        "url": "https://www.arduino.cc/en/software"
+      },
+      {
+        "name": "Adafruit PWM Servo Driver Library",
+        "note": "PCA9685 en I2C, 50 Hz.",
+        "url": "https://github.com/adafruit/Adafruit-PWM-Servo-Driver-Library"
+      },
+      {
+        "name": "Modèle MakerWorld 1134925 — Emre Kalem",
+        "note": "Pièces, BOM d'origine et vidéo d'assemblage. Ne pas redistribuer les fichiers du modèle.",
+        "url": "https://makerworld.com/en/models/1134925-robotic-arm-with-servo-arduino"
+      }
+    ],
+    "solder": "oui",
+    "steps": [
+      "Possédé : ESP32-WROOM, Dupont, mini plaques, 10 kΩ, joystick, A1 Mini, PLA. Manquant indispensable : 4 MG996R 180°, 3 MG90S 180°, alimentation 5 V/10 A, interrupteur KCD1, roulement 608ZZ 8x22x7, 2 roulements 6203ZZ 17x40x12, assortiment vis M3. Recommandé version ESP32 : PCA9685, fusible 10 A, condensateur 4700 µF/10 V, rallonges servo, fil silicone 18 AWG, cornes métal MG996R",
+      "Avant impression : vérifier chaque pièce du profil MakerWorld dans Bambu Studio, toutes dimensions ≤180 mm pour la A1 Mini, ne jamais réduire l'échelle. Imprimer d'abord un logement MG996R et un logement roulement pour valider les tolérances",
+      "Centrer chaque servo à 90° au testeur ou au code avant de visser les cornes",
+      "Assembler la mécanique sans forcer, roulements 608/6203 en place, vis M3 sans écraser le PLA/PETG",
+      "Hors tension : PCA9685 VCC sur 3V3, SDA/SCL GPIO21/22, OE GPIO27 tiré haut, servos canaux 0-6, masses communes",
+      "Rail servos : alimentation 5 V/10 A, interrupteur KCD1 et fusible 10 A en série sur le +, condensateur 4700 µF au bornier V+ du PCA9685, fil 18 AWG pour la puissance",
+      "Logique seule d'abord : téléverser, vérifier I2C, ARM sans consigne, aucun servo ne doit bouger",
+      "Calibrer un axe à la fois, bras soutenu, trouver centre et butées sans forcer, ajuster limites dans config.h",
+      "Mouvements lents d'abord, surveiller tension 5 V et températures ; si un servo bloque, STOP et couper le KCD1 avant de toucher au bras"
+    ],
+    "stretch": "Contrôle au joystick du kit, enregistrement de poses, page web locale à homme mort, puis cinématique inverse.",
+    "summary": "Le bras 6 axes MakerWorld 1134925 d'Emre Kalem, prévu pour Arduino Uno/Mega, est adapté à ton ESP32-WROOM : 4 MG996R 180° et 3 MG90S 180° passent par un PCA9685 en I2C, alimentés par un rail 5 V/10 A séparé avec interrupteur KCD1, fusible et gros condensateur. Roulements 608ZZ x1 et 6203ZZ x2, vis M3 assorties. Le firmware démarre sorties coupées (OE), exige ARM, limite angles et vitesses, STOP coupe les sorties. Différent de la fiche 33 (2911009, RDS3225/NEMA17) : ici aucun pas à pas, 7 servos. Compatibilité A1 Mini 180x180 à vérifier pièce par pièce dans Bambu Studio avant impression, sans réduire l'échelle.",
+    "title": "Bras robotique 6 axes MakerWorld 1134925 (ESP32 + PCA9685, 7 servos)",
+    "wiring": {
+      "board": "ESP32-WROOM Freenove",
+      "note": "PCA9685 bornier V+ : rail servos 5,0 V/10 A séparé, via interrupteur KCD1 et fusible 10 A, condensateur 4700 µF/10 V au plus près. Canaux 0-3 : MG996R ; 4-6 : MG90S. Jamais alimenter les servos par l'ESP32 ou l'USB. Schéma : Code/Projets/bras_robotique_6_axes_1134925/schema.svg",
+      "rows": [
+        [
+          "GPIO 21",
+          "PCA9685 · SDA",
+          "i2c"
+        ],
+        [
+          "GPIO 22",
+          "PCA9685 · SCL",
+          "clk"
+        ],
+        [
+          "GPIO 27",
+          "PCA9685 · OE actif bas, pull-up 10 kΩ vers 3V3",
+          "data"
+        ],
+        [
+          "3V3",
+          "PCA9685 · VCC logique uniquement",
+          "pwr"
+        ],
+        [
+          "GND",
+          "Masse commune ESP32, PCA9685 et alimentation 5 V servos",
+          "gnd"
+        ]
+      ]
+    }
   }
 ]
