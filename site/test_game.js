@@ -3,10 +3,10 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 
-const ctx = { console, state: { extra: {} } };
+const ctx = { console, state: { extra: {}, q: "" }, norm: s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") };
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(`${__dirname}/game.js`, "utf8") + fs.readFileSync(`${__dirname}/cards.js`, "utf8") + ";this.api={quizVerdict,quizItems,today,questState,cardQueue};", ctx);
-const { quizVerdict, quizItems, today, questState, cardQueue } = ctx.api;
+vm.runInContext(fs.readFileSync(`${__dirname}/game.js`, "utf8") + fs.readFileSync(`${__dirname}/cards.js`, "utf8") + fs.readFileSync(`${__dirname}/shop.js`, "utf8") + ";this.api={quizVerdict,quizItems,today,questState,cardQueue,projectMatches};", ctx);
+const { quizVerdict, quizItems, today, questState, cardQueue, projectMatches } = ctx.api;
 
 const base = { goal: 0, endless: false, recordBefore: 0, bossName: "Boss" };
 let v = quizVerdict({ ...base, score: 4, total: 4 });
@@ -45,4 +45,13 @@ assert.equal(cq.queue[2].id, "a-0");
 const today5 = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`a-${20 + i}`, { due: "2030-01-03", first: "2030-01-02" }]));
 assert.equal(cardQueue(decks, today5, "2030-01-02").fresh.length, 10);
 assert.equal(JSON.stringify(cardQueue(decks, {}, "2030-01-02", "b").queue.map(c => [c.id, c.deck])), '[["b-0","B"]]');
+// filtres projets : recherche accentuée, niveau, durée, soudure, impression 3D et achats listés
+const project = { title: "Bras robotique", summary: "Servomoteurs", parts: ["Roulement 608ZZ"], level: 3, hours: 12, solder: "non", print3d: "oui", buy: [{ asin: "X" }] };
+const noFilters = { level: "all", hours: "all", solder: "all", print3d: "all", buy: "all" };
+assert.equal(projectMatches(project, noFilters, "roulement"), true);
+assert.equal(projectMatches(project, { ...noFilters, level: "3", hours: "long", solder: "non", print3d: "oui", buy: "listed" }, ""), true);
+assert.equal(projectMatches(project, { ...noFilters, level: "2" }, ""), false);
+assert.equal(projectMatches(project, { ...noFilters, hours: "medium" }, ""), false);
+assert.equal(projectMatches({ ...project, buy: undefined }, { ...noFilters, buy: "none" }, ""), true);
+assert.equal(projectMatches(project, { ...noFilters, buy: "none" }, ""), false);
 console.log("ok test_game.js");

@@ -297,6 +297,27 @@ main { padding: var(--gap) 0 48px; outline: none; }
 .pill[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .toolbar__count { margin-left: auto; color: var(--muted); font-size: .88rem; }
 
+.project-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 16px; margin: 0 0 var(--gap); border-radius: var(--r-lg); }
+.project-filters__field { display: grid; gap: 6px; min-width: 0; color: var(--ink-2); font-size: .84rem; font-weight: 700; }
+.project-filters__search { grid-column: span 3; }
+.project-filters input, .project-filters select { width: 100%; min-width: 0; min-height: 44px; padding: 0 12px; border-radius: var(--r-md); border: 1px solid var(--rim); background: var(--glass-hi); color: var(--ink); font: inherit; font-size: .92rem; font-weight: 500; }
+.project-filters input::placeholder { color: var(--muted); }
+.project-filters input:focus, .project-filters select:focus { outline: 2px solid var(--accent); outline-offset: 2px; border-color: var(--accent); }
+.project-filters__foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.project-filters__count { margin: 0; color: var(--muted); font-size: .9rem; }
+.project-filters__reset { min-height: 40px; }
+.project-empty p { margin: 0 0 16px; }
+@media (max-width: 760px) {
+  .project-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 14px; }
+  .project-filters__search { grid-column: span 2; }
+  .project-filters__foot { align-items: stretch; }
+  .project-filters__reset { flex: 1; }
+}
+@media (max-width: 430px) {
+  .project-filters { grid-template-columns: 1fr; }
+  .project-filters__search { grid-column: span 1; }
+}
+
 .chapters { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: var(--gap); }
 .ch { border-radius: var(--r-lg); overflow: hidden; display: flex; flex-direction: column; border-top: 3px solid var(--todo); }
 .ch--doing { border-top-color: var(--doing); }
