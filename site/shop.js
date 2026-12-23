@@ -1,11 +1,72 @@
 /* ---------- projets libres ---------- */
 
+const PROJECT_FILTER_DEFAULTS = { level: "all", hours: "all", solder: "all", print3d: "all", buy: "all" };
+const projectFilters = { ...PROJECT_FILTER_DEFAULTS };
+
+function projectMatches(p, filters = projectFilters, q = state.q) {
+  const query = norm((q || "").trim());
+  if (query && !norm(`${p.title} ${p.summary} ${p.parts.join(" ")}`).includes(query)) return false;
+  if (filters.level !== "all" && p.level !== Number(filters.level)) return false;
+  if (filters.hours === "short" && p.hours > 4) return false;
+  if (filters.hours === "medium" && (p.hours < 5 || p.hours > 8)) return false;
+  if (filters.hours === "long" && p.hours <= 8) return false;
+  if (filters.solder !== "all" && p.solder !== filters.solder) return false;
+  if (filters.print3d !== "all" && p.print3d !== filters.print3d) return false;
+  if (filters.buy === "listed" && !(p.buy || []).length) return false;
+  if (filters.buy === "none" && (p.buy || []).length) return false;
+  return true;
+}
+
+const projectFiltersActive = () => !!state.q.trim() || Object.entries(PROJECT_FILTER_DEFAULTS).some(([k, v]) => projectFilters[k] !== v);
+
+function resetProjectFilters() {
+  Object.assign(projectFilters, PROJECT_FILTER_DEFAULTS);
+  state.q = "";
+  const globalSearch = document.getElementById("search");
+  if (globalSearch) globalSearch.value = "";
+  render("project-search");
+}
+
+function projectFilterSelect(key, label, options) {
+  return h("label", { class: "project-filters__field" },
+    h("span", {}, label),
+    h("select", {
+      "data-fid": `project-filter-${key}`,
+      onchange: e => { projectFilters[key] = e.target.value; render(`project-filter-${key}`); },
+    }, options.map(([value, text]) => h("option", { value, selected: projectFilters[key] === value }, text))));
+}
+
+function projectFilterBar(shown, total) {
+  return h("section", { class: "project-filters glass", "aria-label": "Filtrer les projets" },
+    h("label", { class: "project-filters__field project-filters__search" },
+      h("span", {}, "Recherche"),
+      h("input", {
+        type: "search", value: state.q, placeholder: "Titre, résumé ou pièce…", "data-fid": "project-search",
+        oninput: e => {
+          state.q = e.target.value;
+          const globalSearch = document.getElementById("search");
+          if (globalSearch) globalSearch.value = state.q;
+          render("project-search");
+        },
+      })),
+    projectFilterSelect("level", "Niveau", [["all", "Tous les niveaux"], ["1", "Niveau 1 · Débutant"], ["2", "Niveau 2 · Intermédiaire"], ["3", "Niveau 3 · Avancé"]]),
+    projectFilterSelect("hours", "Durée", [["all", "Toutes les durées"], ["short", "4 h ou moins"], ["medium", "5 à 8 h"], ["long", "Plus de 8 h"]]),
+    projectFilterSelect("solder", "Soudure", [["all", "Soudure : indifférent"], ["non", "Sans soudure"], ["oui", "Avec soudure"]]),
+    projectFilterSelect("print3d", "Impression 3D", [["all", "Impression 3D : indifférent"], ["non", "Sans impression 3D"], ["oui", "Avec impression 3D"]]),
+    projectFilterSelect("buy", "Achats", [["all", "Achats : indifférent"], ["none", "Sans achat listé"], ["listed", "Achats listés"]]),
+    h("div", { class: "project-filters__foot" },
+      h("p", { class: "project-filters__count", "aria-live": "polite" },
+        `${shown} projet${shown > 1 ? "s" : ""} affiché${shown > 1 ? "s" : ""} sur ${total}`),
+      h("button", { class: "btn project-filters__reset", type: "button", disabled: !projectFiltersActive(), onclick: resetProjectFilters }, "Réinitialiser")));
+}
+
 function renderProjects() {
-  const list = state.content.projects
-    .filter(p => !state.q || norm(`${p.title} ${p.summary} ${p.parts.join(" ")}`).includes(norm(state.q)))
+  const all = state.content.projects;
+  const list = all
+    .filter(p => projectMatches(p))
     .sort((a, b) => projectCost(a).min - projectCost(b).min || missing(a).length - missing(b).length || a.level - b.level);
 
-  const all = state.content.projects, count = s => all.filter(p => projectStatus(p.id) === s).length;
+  const count = s => all.filter(p => projectStatus(p.id) === s).length;
   const left = all.length - count("done");
   const frag = document.createDocumentFragment();
   frag.append(h("div", { class: "greet" },
@@ -13,10 +74,13 @@ function renderProjects() {
     h("p", {}, "Des montages à inventer avec le kit, une fois les chapitres requis faits. Aucun n'est verrouillé : tu peux te lancer plus tôt."),
     h("p", { class: "projcount" },
       h("strong", {}, left ? `${left} projet${left > 1 ? "s" : ""} restant${left > 1 ? "s" : ""} à faire` : "Tous les projets sont faits"),
-      ` sur ${all.length} (${count("done")} fait${count("done") > 1 ? "s" : ""}, ${count("doing")} en cours). Classés du moins cher au plus cher, d'après les achats indispensables.`)));
+      ` sur ${all.length} (${count("done")} fait${count("done") > 1 ? "s" : ""}, ${count("doing")} en cours). Classés du moins cher au plus cher, d'après les achats indispensables.`)),
+    projectFilterBar(list.length, all.length));
 
   if (!list.length) {
-    frag.append(h("div", { class: "empty glass" }, "Aucun projet ne correspond à cette recherche."));
+    frag.append(h("div", { class: "empty glass project-empty" },
+      h("p", {}, "Aucun projet ne correspond à ces filtres."),
+      h("button", { class: "btn", type: "button", onclick: resetProjectFilters }, "Réinitialiser les filtres")));
     return frag;
   }
   frag.append(h("div", { class: "chapters" }, list.map(projectCard)));
