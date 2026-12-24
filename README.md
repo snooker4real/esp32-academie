@@ -1,7 +1,7 @@
 # ESP32 Académie
 
 Un site d'apprentissage local pour le **Freenove Ultimate Starter Kit for ESP32-WROVER**, en français.
-Il suit 36 chapitres, propose des quiz et des défis, et regroupe 28 projets libres avec leur liste d'achats Amazon.fr (page Panier).
+Il suit 36 chapitres, propose des quiz et des défis, et regroupe 34 projets libres avec leur liste d'achats Amazon.fr (page Panier).
 
 Le site est en JavaScript et CSS sans framework. Un petit serveur Python sert les pages et enregistre la progression sur le disque.
 
@@ -12,13 +12,14 @@ cd site
 python3 server.py
 ```
 
-Puis ouvrir http://localhost:8743. Il faut Python 3 et rien d'autre. La progression est enregistrée dans `site/progress.json` et `site/extra.json`, créés au premier usage et absents du dépôt.
+Puis ouvrir http://localhost:8743 : login `admin` / `admin` au premier lancement, changement de mot de passe obligatoire. Il faut Python 3 et rien d'autre en dev local : la progression est enregistrée dans `site/progress.json` et `site/extra.json`, les comptes dans `site/auth.json` (hashés), tous absents du dépôt. En production (Dokploy), la progression vit dans Postgres : voir `DEPLOIEMENT.md`.
 
 ## Tests
 
 ```bash
 cd site
 python3 test_site.py
+python3 test_auth.py
 node test_game.js
 ```
 

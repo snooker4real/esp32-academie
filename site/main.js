@@ -240,7 +240,20 @@ function setupChrome() {
 }
 
 async function main() {
+  // Session d'abord : sans elle (ou mot de passe initial non changé), direction /login.
+  try {
+    const me = await fetch("/api/me");
+    if (!me.ok) { location.replace("/login"); return; }
+    const data = await me.json();
+    if (data.must_change_password) { location.replace("/login"); return; }
+    window.__csrfToken = data.csrf_token;
+  } catch { location.replace("/login"); return; }
   setupChrome();
+  const logoutBtn = document.getElementById("logout-btn");
+  if (logoutBtn) {
+    logoutBtn.innerHTML = icon("lock");
+    logoutBtn.onclick = async () => { await post("/api/logout", {}); location.replace("/login"); };
+  }
   try {
     const get = url => fetch(url).then(r => { if (!r.ok) throw new Error(url); return r.json(); });
     const [chapters, st, content] = await Promise.all([

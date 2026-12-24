@@ -85,8 +85,13 @@ const projectStatus = id => state.extra.projects[id] || "todo";
 const chapterContent = num => state.content.chapters[num] || {};
 const chapterTitle = num => state.chapters.find(c => c.num === num)?.title || "";
 const norm = s => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-const post = (url, body) =>
-  fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const post = async (url, body) => {
+  const res = await fetch(url, { method: "POST",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": window.__csrfToken || "" },
+    body: JSON.stringify(body) });
+  if (res.status === 401) location.replace("/login");  // session expirée
+  return res;
+};
 const frDate = iso => new Date(`${iso}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 
 function counts() {

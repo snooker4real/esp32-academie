@@ -19,6 +19,12 @@ CONTENT = server.load_content()
 CHAPTERS = {str(c["num"]) for c in server.CHAPTERS}
 
 
+def no_auth():
+    """Les tests HTTP historiques testent les routes, pas le login (voir test_auth.py)."""
+    saved, server.AUTH_REQUIRED = server.AUTH_REQUIRED, False
+    return saved
+
+
 def new_extra():
     return {"notes": {}, "dates": {}, "parts": {}, "bonus": {}, "quiz": {}, "projects": {}, "activity": [],
             "daily": {}, "play": {"boss": {}, "survival": 0}, "earned": {}, "cards": {}, "predict": {}, "cart": {}}
@@ -401,6 +407,7 @@ def test_course_files_match_their_generator():
 
 
 def test_courses_endpoint_checks_the_board():
+    saved_auth = no_auth()
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     try:
@@ -418,6 +425,7 @@ def test_courses_endpoint_checks_the_board():
         assert status("/courses.js")[0] == 200
     finally:
         httpd.shutdown()
+        server.AUTH_REQUIRED = saved_auth
 
 
 def test_undoing_does_not_count_as_activity():
@@ -445,6 +453,7 @@ def test_camera_page_header_is_up_to_date():
 
 
 def test_http_layer_refuses_bad_requests():
+    saved_auth = no_auth()
     saved = (server.PROGRESS_FILE, server.EXTRA_FILE, server.VAULT_NOTE)
     with tempfile.TemporaryDirectory() as d:
         server.PROGRESS_FILE, server.EXTRA_FILE, server.VAULT_NOTE = (Path(d) / n for n in ("p.json", "e.json", "v.md"))
@@ -479,6 +488,7 @@ def test_http_layer_refuses_bad_requests():
             assert json.loads(server.PROGRESS_FILE.read_text())["1"] == "done"
         finally:
             httpd.shutdown()
+            server.AUTH_REQUIRED = saved_auth
             server.PROGRESS_FILE, server.EXTRA_FILE, server.VAULT_NOTE = saved
 
 
@@ -491,6 +501,7 @@ def test_game_logic_in_node():
 
 
 def test_project_code_is_served():
+    saved_auth = no_auth()
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
 
@@ -514,9 +525,11 @@ def test_project_code_is_served():
             assert get("chapter=7")["freenove"]
     finally:
         httpd.shutdown()
+        server.AUTH_REQUIRED = saved_auth
 
 
 def test_combat_game_is_served_and_its_logic_passes():
+    saved_auth = no_auth()
     import shutil, subprocess
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
@@ -539,6 +552,7 @@ def test_combat_game_is_served_and_its_logic_passes():
         c.close()
     finally:
         httpd.shutdown()
+        server.AUTH_REQUIRED = saved_auth
     if shutil.which("node"):
         r = subprocess.run(["node", str(server.COMBAT_DIR / "web" / "test_jeu.js")], capture_output=True, text=True)
         assert r.returncode == 0, r.stdout + r.stderr
@@ -566,6 +580,7 @@ def test_project_wiring_matches_its_sketch():
 
 
 def test_tailscale_access_retries_until_the_address_is_ready():
+    saved_auth = no_auth()
     ips = iter(["192.0.2.1", None, "127.0.0.1"])  # 192.0.2.1 : adresse de test, jamais attribuée à la machine
     real, server.tailscale_ip = server.tailscale_ip, lambda: next(ips)
     with ThreadingHTTPServer(("127.0.0.1", 0), None) as probe:
@@ -583,6 +598,7 @@ def test_tailscale_access_retries_until_the_address_is_ready():
         raise AssertionError("le serveur Tailscale n'a jamais démarré")
     finally:
         server.tailscale_ip = real
+        server.AUTH_REQUIRED = saved_auth
 
 
 if __name__ == "__main__":
