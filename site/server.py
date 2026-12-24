@@ -465,6 +465,8 @@ def ensure_admin(store=None) -> None:
     mot de passe par défaut), changement obligatoire. Ne recrée jamais un
     compte existant, donc la variable peut ensuite être retirée."""
     store = store or get_store()
+    if not AUTH_REQUIRED:
+        return  # auth coupée (dev/tests) : store initialisé, aucun compte à créer
     if store.count_users() > 0:
         return
     username = os.environ.get("ESP32_ADMIN_USERNAME", "admin").strip() or "admin"
