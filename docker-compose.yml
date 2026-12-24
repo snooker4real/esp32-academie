@@ -4,8 +4,9 @@
 # Optionnel :
 #   ESP32_PORT          port publié sur l'IP Tailscale (défaut 8744, parallèle au
 #                       systemd actuel sur 8743 ; passer à 8743 à la bascule)
-#   ESP32_ADMIN_PASSWORD  mot de passe initial du premier compte (défaut admin,
-#                       changement obligatoire à la première connexion)
+#   ESP32_ADMIN_PASSWORD  exigé à la première création du compte admin
+#                       (base vide, 10 caractères minimum, aucun défaut ;
+#                       changement obligatoire, retirable ensuite)
 #   ESP32_COOKIE_SECURE=1 si un jour servi en HTTPS derrière un reverse proxy
 services:
   esp32:
@@ -18,7 +19,7 @@ services:
       ESP32_ALLOWED_HOSTS: ${ESP32_ALLOWED_HOSTS:-100.89.207.20}
       DATABASE_URL: postgresql://esp32:${POSTGRES_PASSWORD:?définir POSTGRES_PASSWORD dans Dokploy}@esp32-academie-db:5432/esp32_academie
       ESP32_ADMIN_USERNAME: ${ESP32_ADMIN_USERNAME:-admin}
-      ESP32_ADMIN_PASSWORD: ${ESP32_ADMIN_PASSWORD:-admin}
+      ESP32_ADMIN_PASSWORD: ${ESP32_ADMIN_PASSWORD:-}
       ESP32_COOKIE_SECURE: ${ESP32_COOKIE_SECURE:-0}
       ESP32_SESSION_DAYS: ${ESP32_SESSION_DAYS:-7}
     ports:

@@ -9,10 +9,10 @@ Le site est en JavaScript et CSS sans framework. Un petit serveur Python sert le
 
 ```bash
 cd site
-python3 server.py
+ESP32_ADMIN_PASSWORD="choisir-un-mot-de-passe-long" python3 server.py  # premier lancement seulement
 ```
 
-Puis ouvrir http://localhost:8743 : login `admin` / `admin` au premier lancement, changement de mot de passe obligatoire. Il faut Python 3 et rien d'autre en dev local : la progression est enregistrée dans `site/progress.json` et `site/extra.json`, les comptes dans `site/auth.json` (hashés), tous absents du dépôt. En production (Dokploy), la progression vit dans Postgres : voir `DEPLOIEMENT.md`.
+Puis ouvrir http://localhost:8743 : définir `ESP32_ADMIN_PASSWORD` (10 caractères minimum, aucun défaut) au premier lancement, login `admin`, changement de mot de passe obligatoire. Il faut Python 3 et rien d'autre en dev local : la progression est enregistrée dans `site/progress.json` et `site/extra.json`, les comptes dans `site/auth.json` (hashés), tous absents du dépôt. En production (Dokploy), la progression vit dans Postgres : voir `DEPLOIEMENT.md`.
 
 ## Tests
 

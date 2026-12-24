@@ -461,17 +461,22 @@ def get_store():
 
 
 def ensure_admin(store=None) -> None:
-    """Première création seulement : admin/admin par défaut (ou env initial),
-    changement de mot de passe obligatoire. Ne recrée jamais un compte existant."""
+    """Première création seulement : ESP32_ADMIN_PASSWORD est exigé (aucun
+    mot de passe par défaut), changement obligatoire. Ne recrée jamais un
+    compte existant, donc la variable peut ensuite être retirée."""
     store = store or get_store()
     if store.count_users() > 0:
         return
     username = os.environ.get("ESP32_ADMIN_USERNAME", "admin").strip() or "admin"
-    password = os.environ.get("ESP32_ADMIN_PASSWORD", "") or "admin"
-    must_change = password == "admin" or _env_bool("ESP32_ADMIN_MUST_CHANGE")
-    store.create_user(username, hash_password(password), must_change)
+    password = os.environ.get("ESP32_ADMIN_PASSWORD", "")
+    if len(password) < 10 or password.lower() == username.lower():
+        raise ValueError(
+            "première création du compte admin : définir ESP32_ADMIN_PASSWORD "
+            "(10 caractères minimum, différent de l'identifiant) dans "
+            "l'environnement/Dokploy, aucun mot de passe par défaut")
+    store.create_user(username, hash_password(password), True)
     print(f"Compte initial créé : {username} (changement de mot de passe "
-          f"{'obligatoire' if must_change else 'non forcé'})", flush=True)
+          "obligatoire)", flush=True)
 
 
 def import_json_files(directory: Path = DATA_DIR, force: bool = False) -> dict:
@@ -1201,7 +1206,11 @@ class Handler(BaseHTTPRequestHandler):
         if LOGIN_LIMITER.blocked(key):
             self._send_json({"error": "trop de tentatives, réessaie dans quelques minutes"}, 429)
             return
-        ensure_admin()
+        try:
+            ensure_admin()
+        except ValueError as e:
+            self._send_json({"error": str(e)}, 503)
+            return
         user = get_store().get_user(username)
         # Vérification factice si l'utilisateur n'existe pas : pas d'énumération par le temps.
         ok = verify_password(password, user["password_hash"] if user else _dummy_hash())
@@ -1407,6 +1416,8 @@ if __name__ == "__main__":
         try:
             ensure_admin(get_store())
             break
+        except ValueError:
+            raise  # configuration manquante : réessayer ne changera rien
         except Exception as e:
             if attempt == 29:
                 raise

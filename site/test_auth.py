@@ -17,6 +17,7 @@ from pathlib import Path
 
 import server
 
+INITIAL_PASSWORD = "mot-de-passe-initial-test"
 EXPECTED_COUNTS = {"progress": 36, "notes": 5, "dates": 9, "parts": 15, "bonus": 10,
                    "quiz": 12, "projects": 5, "activity": 15, "daily": 7, "play": 2,
                    "earned": 39, "cards": 8, "predict": 3, "cart": 9}
@@ -56,11 +57,17 @@ class TempStore:
         server.STORE = server.JsonStore()
         server.AUTH_REQUIRED = True
         server.LOGIN_LIMITER.failures.clear()
+        self.saved_env = os.environ.get("ESP32_ADMIN_PASSWORD")
+        os.environ["ESP32_ADMIN_PASSWORD"] = INITIAL_PASSWORD
         return d
 
     def __exit__(self, *exc):
         (server.PROGRESS_FILE, server.EXTRA_FILE, server.AUTH_FILE,
          server.STORE, server.AUTH_REQUIRED, server.VAULT_NOTE) = self.saved
+        if self.saved_env is None:
+            os.environ.pop("ESP32_ADMIN_PASSWORD", None)
+        else:
+            os.environ["ESP32_ADMIN_PASSWORD"] = self.saved_env
         self.dir.cleanup()
 
 
@@ -105,6 +112,22 @@ def test_rate_limiter_blocks_after_five_failures():
     assert not limiter.blocked(key, now=1010)
 
 
+def test_admin_creation_requires_env_password():
+    with TempStore():
+        for bad in (None, "", "court", "admin"):
+            if bad is None:
+                os.environ.pop("ESP32_ADMIN_PASSWORD", None)
+            else:
+                os.environ["ESP32_ADMIN_PASSWORD"] = bad
+            try:
+                server.ensure_admin()
+            except ValueError as e:
+                assert "ESP32_ADMIN_PASSWORD" in str(e)
+            else:
+                raise AssertionError(f"mot de passe initial accepté à tort : {bad!r}")
+            assert server.get_store().count_users() == 0
+
+
 def test_admin_seeded_once_with_must_change():
     with TempStore():
         server.ensure_admin()
@@ -113,8 +136,9 @@ def test_admin_seeded_once_with_must_change():
         assert store.count_users() == 1
         admin = store.get_user("admin")
         assert admin["must_change_password"] is True
-        assert server.verify_password("admin", admin["password_hash"])
-        assert "admin" not in admin["password_hash"].split("$")[-1]
+        assert server.verify_password(INITIAL_PASSWORD, admin["password_hash"])
+        assert not server.verify_password("admin", admin["password_hash"])
+        assert INITIAL_PASSWORD not in admin["password_hash"]
 
 
 def test_import_export_counts_match_live_backup():
@@ -141,11 +165,11 @@ def test_login_flow_must_change_csrf_and_logout():
             assert call(port, "GET", "/")[0] == 302
             assert call(port, "GET", "/main.js")[0] == 401
 
-            # Mauvais mot de passe, puis admin/admin.
+            # Mauvais mot de passe, puis le mot de passe initial env.
             assert call(port, "POST", "/api/login",
                         {"username": "admin", "password": "faux"})[0] == 401
             status, data, headers = call(port, "POST", "/api/login",
-                                         {"username": "admin", "password": "admin"})
+                                         {"username": "admin", "password": INITIAL_PASSWORD})
             assert status == 200 and data["must_change_password"] is True
             cookie = headers["Set-Cookie"]
             assert "HttpOnly" in cookie and "SameSite=Lax" in cookie and "Max-Age=" in cookie
@@ -159,14 +183,14 @@ def test_login_flow_must_change_csrf_and_logout():
 
             # CSRF obligatoire sur les POST, même connecté.
             assert call(port, "POST", "/api/change-password",
-                        {"current_password": "admin", "new_password": "nouveau-mot-de-passe"},
+                        {"current_password": INITIAL_PASSWORD, "new_password": "nouveau-mot-de-passe"},
                         auth)[0] == 403
             # Trop court refusé, puis changement accepté.
             assert call(port, "POST", "/api/change-password",
-                        {"current_password": "admin", "new_password": "court"},
+                        {"current_password": INITIAL_PASSWORD, "new_password": "court"},
                         {**auth, "X-CSRF-Token": csrf})[0] == 400
             status, data, _ = call(port, "POST", "/api/change-password",
-                                   {"current_password": "admin",
+                                   {"current_password": INITIAL_PASSWORD,
                                     "new_password": "nouveau-mot-de-passe"},
                                    {**auth, "X-CSRF-Token": csrf})
             assert status == 200 and data["must_change_password"] is False
@@ -186,7 +210,7 @@ def test_login_flow_must_change_csrf_and_logout():
 
             # Ancien mot de passe mort, nouveau vivant ; logout tue la session.
             assert call(port, "POST", "/api/login",
-                        {"username": "admin", "password": "admin"})[0] == 401
+                        {"username": "admin", "password": INITIAL_PASSWORD})[0] == 401
             assert call(port, "POST", "/api/logout", {},
                         {**auth, "X-CSRF-Token": csrf})[0] == 200
             assert call(port, "GET", "/api/state", headers=auth)[0] == 401
@@ -202,7 +226,7 @@ def test_login_rate_limit_over_http():
                 assert call(port, "POST", "/api/login",
                             {"username": "admin", "password": "faux"})[0] == 401
             assert call(port, "POST", "/api/login",
-                        {"username": "admin", "password": "admin"})[0] == 429
+                        {"username": "admin", "password": INITIAL_PASSWORD})[0] == 429
         finally:
             httpd.shutdown()
 
@@ -240,6 +264,8 @@ def test_compose_keeps_db_private_and_app_on_8744():
     assert "esp32-academie-db" in compose and "internal: true" in compose
     assert "${ESP32_PORT:-8744}:8743" in compose
     assert "POSTGRES_PASSWORD:?" in compose  # placeholder Dokploy, aucun secret en clair
+    assert "${ESP32_ADMIN_PASSWORD:-}" in compose  # aucun défaut, exigé base vide
+    assert "ESP32_ADMIN_PASSWORD:-admin" not in compose
     db_block = compose.split("esp32-academie-db:")[1]
     assert "ports:" not in db_block.split("volumes:")[0]
 
