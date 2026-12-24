@@ -1,15 +1,70 @@
+# ESP32 Académie — Dokploy (voir DEPLOIEMENT.md pour l'ordre des opérations).
+# Variables à définir dans Dokploy (jamais de secret en clair dans ce fichier) :
+#   POSTGRES_PASSWORD   mot de passe Postgres (long, généré)
+# Optionnel :
+#   ESP32_PORT          port publié sur l'IP Tailscale (défaut 8744, parallèle au
+#                       systemd actuel sur 8743 ; passer à 8743 à la bascule)
+#   ESP32_ADMIN_PASSWORD  mot de passe initial du premier compte (défaut admin,
+#                       changement obligatoire à la première connexion)
+#   ESP32_COOKIE_SECURE=1 si un jour servi en HTTPS derrière un reverse proxy
 services:
   esp32:
     build: .
     restart: unless-stopped
+    depends_on:
+      esp32-academie-db:
+        condition: service_healthy
     environment:
       ESP32_ALLOWED_HOSTS: ${ESP32_ALLOWED_HOSTS:-100.89.207.20}
+      DATABASE_URL: postgresql://esp32:${POSTGRES_PASSWORD:?définir POSTGRES_PASSWORD dans Dokploy}@esp32-academie-db:5432/esp32_academie
+      ESP32_ADMIN_USERNAME: ${ESP32_ADMIN_USERNAME:-admin}
+      ESP32_ADMIN_PASSWORD: ${ESP32_ADMIN_PASSWORD:-admin}
+      ESP32_COOKIE_SECURE: ${ESP32_COOKIE_SECURE:-0}
+      ESP32_SESSION_DAYS: ${ESP32_SESSION_DAYS:-7}
     ports:
-      # IP Tailscale seulement : le site n'a pas d'authentification.
-      - "${ESP32_BIND_IP:-100.89.207.20}:${ESP32_PORT:-8743}:8743"
+      # IP Tailscale seulement, aucun domaine / Traefik : le login protège l'app,
+      # le réseau la garde privée. 8744 par défaut = parallèle, sans toucher au 8743.
+      - "${ESP32_BIND_IP:-100.89.207.20}:${ESP32_PORT:-8744}:8743"
     volumes:
       - esp32-data:/data
       # Kit Freenove (tiers, hors dépôt) : lu depuis le disque du serveur.
       - ${FREENOVE_DIR:-/home/jo/apps/esp32/Freenove_Ultimate_Starter_Kit_for_ESP32-master}:/app/Freenove_Ultimate_Starter_Kit_for_ESP32-master:ro
+    networks:
+      - esp32-front
+      - esp32-back
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8743/healthz', timeout=5)"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 20s
+
+  esp32-academie-db:
+    image: postgres:17.7-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: esp32
+      POSTGRES_DB: esp32_academie
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?définir POSTGRES_PASSWORD dans Dokploy}
+    volumes:
+      - esp32-academie-db-data:/var/lib/postgresql/data
+    # Aucun port publié : joignable uniquement par l'app, sur le réseau interne.
+    networks:
+      esp32-back:
+        aliases:
+          - esp32-academie-db
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U esp32 -d esp32_academie"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
 volumes:
   esp32-data:
+  esp32-academie-db-data:
+
+networks:
+  esp32-front:
+  esp32-back:
+    internal: true

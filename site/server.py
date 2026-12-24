@@ -3,15 +3,20 @@
 synchronise dans le vault Obsidian Jarvis (wiki/plan/esp32-progression.md).
 Lancer avec: python3 server.py (puis ouvrir http://127.0.0.1:8743/)
 """
+import base64
+import hashlib
+import hmac
 import json
 import math
 import mimetypes
 import os
 import re
+import secrets
 import subprocess
+import sys
 import threading
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse, urlsplit
@@ -78,19 +83,439 @@ def write_text_atomic(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
+# ---------------------------------------------------------------------------
+# Stockage (Postgres en production Dokploy, JSON en dev local) et authentification
+#
+# DATABASE_URL présent  -> Postgres (tables users / sessions / app_state JSONB)
+# DATABASE_URL absent   -> fichiers JSON dans DATA_DIR (progress.json, extra.json,
+#                          auth.json) : dev local uniquement, aucune donnée perdue,
+#                          l'authentification reste active dans les deux cas.
+# ESP32_AUTH_DISABLED=1 -> pas d'auth (dev/tests seulement, jamais en production)
+# ---------------------------------------------------------------------------
+
+AUTH_REQUIRED = os.environ.get("ESP32_AUTH_DISABLED", "").lower() not in ("1", "true", "yes")
+SESSION_COOKIE = "esp32_session"
+AUTH_FILE = DATA_DIR / "auth.json"
+STORE = None
+STORE_LOCK = threading.Lock()
+
+
+def _env_bool(name: str) -> bool:
+    return os.environ.get(name, "").lower() in ("1", "true", "yes")
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _session_days() -> int:
+    try:
+        return max(1, int(os.environ.get("ESP32_SESSION_DAYS", "7")))
+    except ValueError:
+        return 7
+
+
+def hash_password(password: str) -> str:
+    """scrypt (stdlib) : format scrypt$n$r$p$sel_b64$hash_b64, jamais de clair."""
+    salt = secrets.token_bytes(16)
+    derived = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=16384, r=8, p=1, dklen=32)
+    return "scrypt$16384$8$1${}${}".format(
+        base64.b64encode(salt).decode(), base64.b64encode(derived).decode())
+
+
+def verify_password(password: str, stored: str) -> bool:
+    try:
+        scheme, n, r, p, salt_b64, hash_b64 = stored.split("$")
+        if scheme != "scrypt":
+            return False
+        expected = base64.b64decode(hash_b64)
+        derived = hashlib.scrypt(password.encode("utf-8"), salt=base64.b64decode(salt_b64),
+                                 n=int(n), r=int(r), p=int(p), dklen=len(expected))
+    except (ValueError, TypeError):
+        return False
+    return hmac.compare_digest(derived, expected)
+
+
+_DUMMY_HASH = None
+
+
+def _dummy_hash() -> str:
+    """Hash factice : un utilisateur inconnu coûte le même temps qu'un mauvais mot de passe."""
+    global _DUMMY_HASH
+    if _DUMMY_HASH is None:
+        _DUMMY_HASH = hash_password(secrets.token_urlsafe(24))
+    return _DUMMY_HASH
+
+
+class RateLimiter:
+    """Échecs de login par (IP, utilisateur) : 5 échecs / 5 minutes -> 429."""
+
+    def __init__(self, max_failures: int = 5, window_seconds: int = 300):
+        self.max_failures = max_failures
+        self.window = window_seconds
+        self.failures: dict[tuple, list[float]] = {}
+        self.lock = threading.Lock()
+
+    def _recent(self, key, now: float) -> list[float]:
+        return [t for t in self.failures.get(key, []) if now - t < self.window]
+
+    def blocked(self, key, now: float | None = None) -> bool:
+        now = time.monotonic() if now is None else now
+        with self.lock:
+            return len(self._recent(key, now)) >= self.max_failures
+
+    def record_failure(self, key, now: float | None = None) -> None:
+        now = time.monotonic() if now is None else now
+        with self.lock:
+            self.failures[key] = self._recent(key, now) + [now]
+
+    def clear(self, key) -> None:
+        with self.lock:
+            self.failures.pop(key, None)
+
+
+LOGIN_LIMITER = RateLimiter()
+
+
+def state_counts(progress: dict, extra: dict) -> dict:
+    """Comptes de vérification import/export (mêmes clés que le backup du 23/12)."""
+    counts = {"progress": len(progress)}
+    for key in ("notes", "dates", "parts", "bonus", "quiz", "projects", "activity",
+                "daily", "play", "earned", "cards", "predict", "cart"):
+        value = extra.get(key, {})
+        counts[key] = len(value) if hasattr(value, "__len__") else 0
+    return counts
+
+
+class JsonStore:
+    """Dev local sans DATABASE_URL : mêmes données, mêmes comptes, fichiers JSON."""
+
+    kind = "json"
+
+    def __init__(self):
+        self.lock = threading.RLock()
+
+    # -- état (progress / extra) : chemins relus à chaque fois (tests, DATA_DIR)
+    def get_state(self, name: str):
+        path = PROGRESS_FILE if name == "progress" else EXTRA_FILE
+        return read_json(path, None)
+
+    def set_state(self, name: str, data: dict) -> None:
+        path = PROGRESS_FILE if name == "progress" else EXTRA_FILE
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_text_atomic(path, json.dumps(data, ensure_ascii=False, indent=2))
+
+    def has_state(self) -> bool:
+        return PROGRESS_FILE.is_file() or EXTRA_FILE.is_file()
+
+    def ping(self) -> bool:
+        return True
+
+    # -- comptes et sessions
+    def _auth(self) -> dict:
+        data = read_json(AUTH_FILE, {"users": [], "sessions": []})
+        data.setdefault("users", [])
+        data.setdefault("sessions", [])
+        return data
+
+    def _save_auth(self, data: dict) -> None:
+        AUTH_FILE.parent.mkdir(parents=True, exist_ok=True)
+        write_text_atomic(AUTH_FILE, json.dumps(data, ensure_ascii=False, indent=2))
+        try:
+            os.chmod(AUTH_FILE, 0o600)
+        except OSError:
+            pass
+
+    def count_users(self) -> int:
+        return len(self._auth()["users"])
+
+    def create_user(self, username: str, password_hash: str, must_change: bool) -> dict:
+        with self.lock:
+            data = self._auth()
+            user = {"id": max((u["id"] for u in data["users"]), default=0) + 1,
+                    "username": username, "password_hash": password_hash,
+                    "must_change_password": bool(must_change)}
+            data["users"].append(user)
+            self._save_auth(data)
+            return dict(user)
+
+    def get_user(self, username: str):
+        return next((dict(u) for u in self._auth()["users"] if u["username"] == username), None)
+
+    def get_user_by_id(self, user_id: int):
+        return next((dict(u) for u in self._auth()["users"] if u["id"] == user_id), None)
+
+    def update_password(self, user_id: int, password_hash: str) -> None:
+        with self.lock:
+            data = self._auth()
+            for u in data["users"]:
+                if u["id"] == user_id:
+                    u["password_hash"] = password_hash
+                    u["must_change_password"] = False
+            self._save_auth(data)
+
+    def create_session(self, token_hash: str, user_id: int, csrf: str, expires_at: datetime) -> None:
+        with self.lock:
+            data = self._auth()
+            data["sessions"] = [s for s in data["sessions"]
+                                if datetime.fromisoformat(s["expires_at"]) > _now()]
+            data["sessions"].append({"token_hash": token_hash, "user_id": user_id,
+                                     "csrf_token": csrf, "expires_at": expires_at.isoformat()})
+            self._save_auth(data)
+
+    def get_session(self, token_hash: str):
+        s = next((dict(s) for s in self._auth()["sessions"] if s["token_hash"] == token_hash), None)
+        if s:
+            s["expires_at"] = datetime.fromisoformat(s["expires_at"])
+        return s
+
+    def update_session_csrf(self, token_hash: str, csrf: str) -> None:
+        with self.lock:
+            data = self._auth()
+            for s in data["sessions"]:
+                if s["token_hash"] == token_hash:
+                    s["csrf_token"] = csrf
+            self._save_auth(data)
+
+    def delete_session(self, token_hash: str) -> None:
+        with self.lock:
+            data = self._auth()
+            data["sessions"] = [s for s in data["sessions"] if s["token_hash"] != token_hash]
+            self._save_auth(data)
+
+    def delete_other_sessions(self, user_id: int, keep_token_hash: str) -> None:
+        with self.lock:
+            data = self._auth()
+            data["sessions"] = [s for s in data["sessions"]
+                                if s["user_id"] != user_id or s["token_hash"] == keep_token_hash]
+            self._save_auth(data)
+
+
+MIGRATIONS = [
+    """CREATE TABLE IF NOT EXISTS users (
+         id SERIAL PRIMARY KEY,
+         username TEXT NOT NULL UNIQUE,
+         password_hash TEXT NOT NULL,
+         must_change_password BOOLEAN NOT NULL DEFAULT TRUE,
+         created_at TIMESTAMPTZ NOT NULL DEFAULT now())""",
+    """CREATE TABLE IF NOT EXISTS sessions (
+         token_hash TEXT PRIMARY KEY,
+         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+         csrf_token TEXT NOT NULL,
+         expires_at TIMESTAMPTZ NOT NULL,
+         created_at TIMESTAMPTZ NOT NULL DEFAULT now())""",
+    "CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions(user_id)",
+    "CREATE INDEX IF NOT EXISTS sessions_expiry_idx ON sessions(expires_at)",
+    """CREATE TABLE IF NOT EXISTS app_state (
+         key TEXT PRIMARY KEY CHECK (key IN ('progress', 'extra')),
+         value JSONB NOT NULL,
+         updated_at TIMESTAMPTZ NOT NULL DEFAULT now())""",
+]
+
+
+class PostgresStore:
+    """Production : progression en JSONB, comptes et sessions en tables."""
+
+    kind = "postgres"
+
+    def __init__(self, url: str):
+        try:
+            import psycopg
+            from psycopg.types.json import Jsonb
+        except ImportError as e:  # message clair plutôt qu'un crash opaque
+            raise RuntimeError("DATABASE_URL est défini mais psycopg n'est pas installé "
+                               "(pip install -r requirements.txt)") from e
+        self._psycopg = psycopg
+        self._Jsonb = Jsonb
+        self.url = url
+        self.migrate()
+        self._auto_import()
+
+    def _connect(self):
+        return self._psycopg.connect(self.url, connect_timeout=5)
+
+    def migrate(self) -> None:
+        """Idempotent : rejouable à chaque démarrage, ne détruit rien."""
+        with self._connect() as conn:
+            for sql in MIGRATIONS:
+                conn.execute(sql)
+            conn.commit()
+
+    def _auto_import(self) -> None:
+        """Premier démarrage : si la base est vide et que progress/extra.json sont
+        dans DATA_DIR (volume), les importer une fois. Jamais d'écrasement ensuite."""
+        if self.has_state():
+            return
+        progress = read_json(PROGRESS_FILE, None)
+        extra = read_json(EXTRA_FILE, None)
+        if progress is None and extra is None:
+            return
+        if progress is not None:
+            self.set_state("progress", progress)
+        if extra is not None:
+            self.set_state("extra", extra)
+        print(f"Import initial depuis {DATA_DIR} : "
+              f"{state_counts(progress or {}, extra or {})}", flush=True)
+
+    def ping(self) -> bool:
+        try:
+            with self._connect() as conn:
+                conn.execute("SELECT 1")
+            return True
+        except Exception:
+            return False
+
+    def get_state(self, name: str):
+        with self._connect() as conn:
+            row = conn.execute("SELECT value FROM app_state WHERE key = %s", (name,)).fetchone()
+        return row[0] if row else None
+
+    def set_state(self, name: str, data: dict) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO app_state (key, value) VALUES (%s, %s) "
+                "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()",
+                (name, self._Jsonb(data)))
+            conn.commit()
+
+    def has_state(self) -> bool:
+        with self._connect() as conn:
+            return conn.execute("SELECT count(*) FROM app_state").fetchone()[0] > 0
+
+    @staticmethod
+    def _user(row):
+        return None if row is None else {"id": row[0], "username": row[1],
+                                         "password_hash": row[2], "must_change_password": row[3]}
+
+    def count_users(self) -> int:
+        with self._connect() as conn:
+            return conn.execute("SELECT count(*) FROM users").fetchone()[0]
+
+    def create_user(self, username: str, password_hash: str, must_change: bool) -> dict:
+        with self._connect() as conn:
+            row = conn.execute(
+                "INSERT INTO users (username, password_hash, must_change_password) "
+                "VALUES (%s, %s, %s) RETURNING id, username, password_hash, must_change_password",
+                (username, password_hash, must_change)).fetchone()
+            conn.commit()
+        return self._user(row)
+
+    def get_user(self, username: str):
+        with self._connect() as conn:
+            row = conn.execute("SELECT id, username, password_hash, must_change_password "
+                               "FROM users WHERE username = %s", (username,)).fetchone()
+        return self._user(row)
+
+    def get_user_by_id(self, user_id: int):
+        with self._connect() as conn:
+            row = conn.execute("SELECT id, username, password_hash, must_change_password "
+                               "FROM users WHERE id = %s", (user_id,)).fetchone()
+        return self._user(row)
+
+    def update_password(self, user_id: int, password_hash: str) -> None:
+        with self._connect() as conn:
+            conn.execute("UPDATE users SET password_hash = %s, must_change_password = FALSE "
+                         "WHERE id = %s", (password_hash, user_id))
+            conn.commit()
+
+    def create_session(self, token_hash: str, user_id: int, csrf: str, expires_at: datetime) -> None:
+        with self._connect() as conn:
+            conn.execute("DELETE FROM sessions WHERE expires_at <= now()")
+            conn.execute("INSERT INTO sessions (token_hash, user_id, csrf_token, expires_at) "
+                         "VALUES (%s, %s, %s, %s)", (token_hash, user_id, csrf, expires_at))
+            conn.commit()
+
+    def get_session(self, token_hash: str):
+        with self._connect() as conn:
+            row = conn.execute("SELECT token_hash, user_id, csrf_token, expires_at "
+                               "FROM sessions WHERE token_hash = %s", (token_hash,)).fetchone()
+        if row is None:
+            return None
+        return {"token_hash": row[0], "user_id": row[1], "csrf_token": row[2], "expires_at": row[3]}
+
+    def update_session_csrf(self, token_hash: str, csrf: str) -> None:
+        with self._connect() as conn:
+            conn.execute("UPDATE sessions SET csrf_token = %s WHERE token_hash = %s", (csrf, token_hash))
+            conn.commit()
+
+    def delete_session(self, token_hash: str) -> None:
+        with self._connect() as conn:
+            conn.execute("DELETE FROM sessions WHERE token_hash = %s", (token_hash,))
+            conn.commit()
+
+    def delete_other_sessions(self, user_id: int, keep_token_hash: str) -> None:
+        with self._connect() as conn:
+            conn.execute("DELETE FROM sessions WHERE user_id = %s AND token_hash <> %s",
+                         (user_id, keep_token_hash))
+            conn.commit()
+
+
+def get_store():
+    global STORE
+    if STORE is None:
+        with STORE_LOCK:
+            if STORE is None:
+                url = os.environ.get("DATABASE_URL", "").strip()
+                STORE = PostgresStore(url) if url else JsonStore()
+    return STORE
+
+
+def ensure_admin(store=None) -> None:
+    """Première création seulement : admin/admin par défaut (ou env initial),
+    changement de mot de passe obligatoire. Ne recrée jamais un compte existant."""
+    store = store or get_store()
+    if store.count_users() > 0:
+        return
+    username = os.environ.get("ESP32_ADMIN_USERNAME", "admin").strip() or "admin"
+    password = os.environ.get("ESP32_ADMIN_PASSWORD", "") or "admin"
+    must_change = password == "admin" or _env_bool("ESP32_ADMIN_MUST_CHANGE")
+    store.create_user(username, hash_password(password), must_change)
+    print(f"Compte initial créé : {username} (changement de mot de passe "
+          f"{'obligatoire' if must_change else 'non forcé'})", flush=True)
+
+
+def import_json_files(directory: Path = DATA_DIR, force: bool = False) -> dict:
+    """Importe progress.json + extra.json dans le store courant. Refuse d'écraser
+    un état existant sans --force. Retourne les comptes importés."""
+    progress = read_json(directory / "progress.json", None)
+    extra = read_json(directory / "extra.json", None)
+    if progress is None or extra is None:
+        raise ValueError(f"progress.json et extra.json introuvables dans {directory}")
+    if not isinstance(progress, dict) or not isinstance(extra, dict):
+        raise ValueError("progress.json / extra.json : objets JSON attendus")
+    store = get_store()
+    if store.has_state() and store.kind == "postgres" and not force:
+        raise ValueError("La base contient déjà une progression : relancer avec --force "
+                         "pour écraser (après un export de sauvegarde)")
+    store.set_state("progress", progress)
+    store.set_state("extra", extra)
+    return state_counts(progress, extra)
+
+
+def export_json_files(directory: Path = DATA_DIR) -> dict:
+    """Exporte la progression courante en progress.json + extra.json (backup)."""
+    directory.mkdir(parents=True, exist_ok=True)
+    progress, extra = load_progress(), load_extra()
+    write_text_atomic(directory / "progress.json",
+                      json.dumps(progress, ensure_ascii=False, indent=2))
+    write_text_atomic(directory / "extra.json",
+                      json.dumps(extra, ensure_ascii=False, indent=2))
+    return state_counts(progress, extra)
+
+
 def load_progress() -> dict:
-    data = read_json(PROGRESS_FILE, {})
+    data = get_store().get_state("progress") or {}
     for ch in CHAPTERS:
         data.setdefault(str(ch["num"]), "todo")
     return data
 
 
 def save_progress(progress: dict) -> None:
-    write_text_atomic(PROGRESS_FILE, json.dumps(progress, ensure_ascii=False, indent=2))
+    get_store().set_state("progress", progress)
 
 
 def load_extra() -> dict:
-    extra = read_json(EXTRA_FILE, {})
+    extra = get_store().get_state("extra") or {}
     for key, empty in (("notes", {}), ("dates", {}), ("parts", {}), ("bonus", {}), ("quiz", {}), ("projects", {}),
                        ("activity", []), ("daily", {}), ("play", {}), ("earned", {}), ("cards", {}), ("predict", {}), ("cart", {})):
         extra.setdefault(key, empty)
@@ -100,7 +525,7 @@ def load_extra() -> dict:
 
 
 def save_extra(extra: dict) -> None:
-    write_text_atomic(EXTRA_FILE, json.dumps(extra, ensure_ascii=False, indent=2))
+    get_store().set_state("extra", extra)
 
 
 def load_content() -> dict:
@@ -540,14 +965,95 @@ def safe_open(paths: list[Path]) -> None:
 class Handler(BaseHTTPRequestHandler):
     timeout = 10  # un client qui n'envoie plus rien ne garde pas son thread
 
-    def _send_json(self, payload, status: int = 200) -> None:
+    def _send_json(self, payload, status: int = 200, headers: dict | None = None) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
+
+    def _redirect(self, location: str) -> None:
+        self.send_response(302)
+        self.send_header("Location", location)
+        self.send_header("Content-Length", "0")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+
+    # -- authentification -------------------------------------------------
+    def _session_cookie(self, token: str, max_age: int) -> str:
+        secure = _env_bool("ESP32_COOKIE_SECURE") or \
+            self.headers.get("X-Forwarded-Proto", "").lower() == "https"
+        parts = [f"{SESSION_COOKIE}={token}", "Path=/", "HttpOnly", "SameSite=Lax",
+                 f"Max-Age={max_age}"]
+        if secure:
+            parts.append("Secure")
+        return "; ".join(parts)
+
+    def _current_auth(self):
+        """(user, session) ou (None, None). Session expirée = supprimée."""
+        if not AUTH_REQUIRED:
+            return {"id": 0, "username": "dev", "must_change_password": False}, {"csrf_token": ""}
+        cookie = self.headers.get("Cookie", "")
+        token = next((part.strip().split("=", 1)[1] for part in cookie.split(";")
+                      if part.strip().startswith(SESSION_COOKIE + "=")), "")
+        if not token:
+            return None, None
+        token_hash = hashlib.sha256(token.encode()).hexdigest()
+        store = get_store()
+        session = store.get_session(token_hash)
+        if not session:
+            return None, None
+        expires = session["expires_at"]
+        if expires.tzinfo is None:
+            expires = expires.replace(tzinfo=timezone.utc)
+        if expires <= _now():
+            store.delete_session(token_hash)
+            return None, None
+        user = store.get_user_by_id(session["user_id"])
+        return (user, session) if user else (None, None)
+
+    def _require_auth(self, path: str):
+        """None si l'accès continue ; sinon la réponse est déjà envoyée.
+        Page HTML sans session -> /login ; API sans session -> 401 JSON ;
+        mot de passe initial non changé -> tout est bloqué sauf login/me/change/logout."""
+        user, session = self._current_auth()
+        if user is None:
+            if path.startswith("/api/"):
+                self._send_json({"error": "authentification requise"}, 401)
+            elif path in ("/", "/index.html"):
+                self._redirect("/login")
+            else:
+                self._send_json({"error": "authentification requise"}, 401)
+            return None
+        if user.get("must_change_password") and path not in (
+                "/api/me", "/api/change-password", "/api/logout", "/login"):
+            if path.startswith("/api/"):
+                self._send_json({"error": "changement de mot de passe obligatoire",
+                                 "must_change_password": True}, 403)
+            else:
+                self._redirect("/login")
+            return None
+        return user, session
+
+    def _csrf_ok(self, session) -> bool:
+        if not AUTH_REQUIRED:
+            return True
+        sent = self.headers.get("X-CSRF-Token", "")
+        return bool(sent) and hmac.compare_digest(sent, session.get("csrf_token", ""))
+
+    def _origin_ok(self) -> bool:
+        """POST cross-site refusé même avec un cookie (défense en plus du CSRF)."""
+        origin = self.headers.get("Origin")
+        if not origin:
+            return True
+        try:
+            return urlsplit(origin).hostname in ALLOWED_HOSTS
+        except ValueError:
+            return False
 
     def _host_ok(self) -> bool:
         """Refuse un en-tête Host étranger : sinon une page piégée (DNS rebinding) parlerait au serveur comme à son propre site."""
@@ -580,6 +1086,29 @@ class Handler(BaseHTTPRequestHandler):
         path = unquote(parsed.path)
         if path == "/":
             path = "/index.html"
+
+        # Public : santé (healthcheck Docker), page de login, icônes du login.
+        if path == "/healthz":
+            ok = get_store().ping()
+            self._send_json({"ok": ok, "store": get_store().kind}, 200 if ok else 503)
+            return
+        if path in ("/login", "/login.html"):
+            self._send_file(SITE_DIR / "login.html", "text/html; charset=utf-8")
+            return
+        if path == "/api/me":
+            user, session = self._current_auth()
+            if user is None:
+                self._send_json({"error": "authentification requise"}, 401)
+            else:
+                self._send_json({"username": user["username"],
+                                 "must_change_password": bool(user.get("must_change_password")),
+                                 "csrf_token": session.get("csrf_token", "")})
+            return
+        if path in ("/icons/icon-64.png", "/icons/apple-touch-icon.png"):
+            self._send_file(SITE_DIR / path.lstrip("/"), "image/png", cache=True)
+            return
+        if self._require_auth(path) is None:
+            return
 
         if path == "/api/state":
             self._send_json(state_payload())
@@ -665,6 +1194,50 @@ class Handler(BaseHTTPRequestHandler):
 
         self.send_error(404)
 
+    def _login(self, body: dict) -> None:
+        username = str(body.get("username", "")).strip()
+        password = str(body.get("password", ""))
+        key = (self.client_address[0], username.lower())
+        if LOGIN_LIMITER.blocked(key):
+            self._send_json({"error": "trop de tentatives, réessaie dans quelques minutes"}, 429)
+            return
+        ensure_admin()
+        user = get_store().get_user(username)
+        # Vérification factice si l'utilisateur n'existe pas : pas d'énumération par le temps.
+        ok = verify_password(password, user["password_hash"] if user else _dummy_hash())
+        if not user or not ok:
+            LOGIN_LIMITER.record_failure(key)
+            self._send_json({"error": "identifiant ou mot de passe incorrect"}, 401)
+            return
+        LOGIN_LIMITER.clear(key)
+        token = secrets.token_urlsafe(32)
+        csrf = secrets.token_urlsafe(32)
+        max_age = _session_days() * 86400
+        get_store().create_session(hashlib.sha256(token.encode()).hexdigest(),
+                                   user["id"], csrf, _now() + timedelta(seconds=max_age))
+        self._send_json({"username": user["username"],
+                         "must_change_password": bool(user.get("must_change_password")),
+                         "csrf_token": csrf},
+                        headers={"Set-Cookie": self._session_cookie(token, max_age)})
+
+    def _change_password(self, user: dict, session: dict, body: dict) -> None:
+        current = str(body.get("current_password", ""))
+        new = str(body.get("new_password", ""))
+        fresh = get_store().get_user_by_id(user["id"]) if AUTH_REQUIRED else user
+        if AUTH_REQUIRED and not verify_password(current, fresh["password_hash"]):
+            self._send_json({"error": "mot de passe actuel incorrect"}, 401)
+            return
+        if len(new) < 10 or new == current or new.lower() == user["username"].lower():
+            self._send_json({"error": "nouveau mot de passe : 10 caractères minimum, "
+                                      "différent de l'actuel et de l'identifiant"}, 400)
+            return
+        store = get_store()
+        store.update_password(user["id"], hash_password(new))
+        store.delete_other_sessions(user["id"], session["token_hash"])
+        csrf = secrets.token_urlsafe(32)  # rotation du jeton CSRF après changement
+        store.update_session_csrf(session["token_hash"], csrf)
+        self._send_json({"ok": True, "must_change_password": False, "csrf_token": csrf})
+
     def do_POST(self):
         if not self._host_ok():
             return
@@ -686,6 +1259,32 @@ class Handler(BaseHTTPRequestHandler):
             body = None
         if not isinstance(body, dict):
             self._send_json({"error": "JSON invalide"}, 400)
+            return
+        if not self._origin_ok():
+            self._send_json({"error": "origine refusée"}, 403)
+            return
+
+        if path == "/api/login":
+            self._login(body)
+            return
+
+        auth = self._require_auth(path)
+        if auth is None:
+            return
+        user, session = auth
+        if not self._csrf_ok(session):
+            self._send_json({"error": "jeton CSRF manquant ou invalide"}, 403)
+            return
+
+        if path == "/api/logout":
+            if AUTH_REQUIRED:
+                get_store().delete_session(session["token_hash"])
+            self._send_json({"ok": True},
+                            headers={"Set-Cookie": self._session_cookie("", 0)})
+            return
+
+        if path == "/api/change-password":
+            self._change_password(user, session, body)
             return
 
         if path == "/api/progress":
@@ -774,8 +1373,46 @@ def serve_tailscale(port, wait=10):
         return
 
 
+def cli(argv: list[str]) -> int:
+    """python3 site/server.py counts | import-json [--force] [--dir DIR] | export-json [--dir DIR]"""
+    cmd = argv[0] if argv else ""
+    directory = DATA_DIR
+    if "--dir" in argv:
+        directory = Path(argv[argv.index("--dir") + 1])
+    try:
+        if cmd == "counts":
+            print(json.dumps(state_counts(load_progress(), load_extra()), ensure_ascii=False))
+        elif cmd == "import-json":
+            counts = import_json_files(directory, force="--force" in argv)
+            print(f"Importé depuis {directory} : {json.dumps(counts, ensure_ascii=False)}")
+        elif cmd == "export-json":
+            counts = export_json_files(directory)
+            print(f"Exporté vers {directory} : {json.dumps(counts, ensure_ascii=False)}")
+        else:
+            print(__doc__ and "Usage : server.py [counts|import-json [--force] [--dir DIR]|"
+                             "export-json [--dir DIR]]", file=sys.stderr)
+            return 2
+    except (ValueError, OSError) as e:
+        print(f"Erreur : {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
 if __name__ == "__main__":
-    port = 8743
+    if len(sys.argv) > 1:
+        raise SystemExit(cli(sys.argv[1:]))
+    # Migrations + compte initial au démarrage ; la base peut mettre quelques
+    # secondes à accepter les connexions malgré le healthcheck compose.
+    for attempt in range(30):
+        try:
+            ensure_admin(get_store())
+            break
+        except Exception as e:
+            if attempt == 29:
+                raise
+            print(f"Base pas encore prête ({e}), nouvel essai dans 2 s…", flush=True)
+            time.sleep(2)
+    port = int(os.environ.get("ESP32_PORT_INTERNAL", "8743"))
     ALLOWED_HOSTS.update(h for h in os.environ.get("ESP32_ALLOWED_HOSTS", "").replace(" ", "").split(",") if h)
     # ESP32_BIND est pour le conteneur : l'exposition se règle alors par le port publié (IP Tailscale).
     bind = os.environ.get("ESP32_BIND")
