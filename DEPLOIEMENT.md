@@ -13,7 +13,10 @@ les comptes et sessions dans les tables `users` / `sessions`.
    l'ancien code sur 8743 tant qu'on ne le redémarre pas sur le nouveau).
 2. **Dokploy** : nouveau service Compose, dépôt `snooker4real/esp32-academie`,
    branche `main`, fichier `docker-compose.yml`. Définir la variable
-   `POSTGRES_PASSWORD` (long, généré, jamais dans le dépôt). Laisser `ESP32_PORT`
+   `POSTGRES_PASSWORD` (long, généré, jamais dans le dépôt) et
+   `ESP32_ADMIN_PASSWORD` (10 caractères minimum, exigé à la première
+   création du compte admin, aucun mot de passe par défaut ; retirable
+   une fois le compte créé). Laisser `ESP32_PORT`
    absent : le défaut **8744** déploie en parallèle du systemd 8743.
 3. **Déployer**, puis vérifier `http://100.89.207.20:8744/healthz` → `{"ok": true, "store": "postgres"}`.
 4. **Importer la progression live** (backup du 23/12/2026, ou les fichiers courants
@@ -32,8 +35,8 @@ les comptes et sessions dans les tables `users` / `sessions`.
    `progress 36, notes 5, dates 9, parts 15, bonus 10, quiz 12, projects 5,
    activity 15, daily 7, play 2, earned 39, cards 8, predict 3, cart 9`
    (ils auront bougé si la progression a avancé depuis — comparer à la source).
-5. **Premier login** sur `http://100.89.207.20:8744/` : `admin` / `admin`
-   (ou `ESP32_ADMIN_USERNAME` / `ESP32_ADMIN_PASSWORD` si définis dans Dokploy),
+5. **Premier login** sur `http://100.89.207.20:8744/` : `admin` (ou
+   `ESP32_ADMIN_USERNAME`) avec le `ESP32_ADMIN_PASSWORD` défini dans Dokploy,
    changement de mot de passe obligatoire (10 caractères minimum) avant tout accès.
    Vérifier la progression affichée, un chapitre, les projets (34, fiche 34 incluse),
    la station météo (schéma « deux plaques »), puis se déconnecter/reconnecter.
@@ -67,7 +70,9 @@ pas dans ces JSON — exporter avant (ci-dessus) et recopier dans
 `python3 site/server.py` sans `DATABASE_URL` : progression en JSON
 (`site/progress.json`, `site/extra.json`), comptes/sessions dans `site/auth.json`
 (hash scrypt, jamais de mot de passe en clair, fichier ignoré par git).
-Le login reste actif (`admin`/`admin` au premier lancement, changement forcé).
+Le login reste actif : au premier lancement, définir
+`ESP32_ADMIN_PASSWORD='…' python3 site/server.py` (10 caractères minimum,
+aucun défaut, changement forcé à la première connexion).
 `ESP32_AUTH_DISABLED=1` coupe l'auth pour du dev/tests uniquement — jamais en
 production, le compose ne le définit pas. Avec Postgres local :
 `pip install -r requirements.txt` puis `DATABASE_URL=postgresql://… python3 site/server.py`.
