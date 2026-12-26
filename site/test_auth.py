@@ -128,6 +128,14 @@ def test_admin_creation_requires_env_password():
             assert server.get_store().count_users() == 0
 
 
+def test_auth_disabled_fresh_store_needs_no_admin_password():
+    with TempStore():
+        server.AUTH_REQUIRED = False
+        os.environ.pop("ESP32_ADMIN_PASSWORD", None)
+        server.ensure_admin()  # base fraîche + auth coupée : ne lève pas
+        assert server.get_store().count_users() == 0
+
+
 def test_admin_seeded_once_with_must_change():
     with TempStore():
         server.ensure_admin()

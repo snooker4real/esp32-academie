@@ -75,6 +75,8 @@ Le login reste actif : au premier lancement, définir
 aucun défaut, changement forcé à la première connexion).
 `ESP32_AUTH_DISABLED=1` coupe l'auth pour du dev/tests uniquement — jamais en
 production, le compose ne le définit pas. Avec Postgres local :
+`export ESP32_ADMIN_PASSWORD='<mot-de-passe-10-caracteres-minimum>'` avant la commande Postgres ci-dessous : l'affectation en préfixe de la commande JSON
+ci-dessus ne vaut que pour cette commande-là.
 `pip install -r requirements.txt` puis `DATABASE_URL=postgresql://… python3 site/server.py`.
 
 Variables utiles : `ESP32_SESSION_DAYS` (défaut 7), `ESP32_COOKIE_SECURE=1`
