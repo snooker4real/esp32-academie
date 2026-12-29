@@ -1070,6 +1070,11 @@ body:has(dialog[open]:not(#fx)) { overflow: hidden; }
 .cl-cmd code { flex: 1; padding: 12px 14px; font-family: ui-monospace, Menlo, monospace; font-size: .86rem; color: #cfe0d8; overflow-x: auto; white-space: nowrap; }
 .cl-cmd__copy { border: 0; border-left: 1px solid var(--rim); background: rgba(255, 255, 255, .06); color: #eef3ee; padding: 0 16px; font: inherit; font-weight: 700; cursor: pointer; }
 .cl-cmd__copy:hover { background: rgba(255, 255, 255, .14); }
+.course-cmdrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.copy-btn { padding: 3px 10px; border-radius: 8px; border: 1px solid var(--rim); background: var(--glass-hi); color: inherit; font: inherit; font-size: .8rem; font-weight: 700; cursor: pointer; }
+.copy-btn:hover { background: var(--glass); }
+.cl-main code { cursor: copy; }
+code[data-copied]::after { content: " · " attr(data-copied); color: var(--ok); font-weight: 700; font-family: inherit; }
 
 .cl-sec { position: relative; padding-left: 44px; }
 .cl-sec::before { content: ""; position: absolute; left: 17px; top: 38px; bottom: -24px; width: 2px; background: var(--rim); }

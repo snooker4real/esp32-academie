@@ -92,6 +92,36 @@ const post = async (url, body) => {
   if (res.status === 401) location.replace("/login");  // session expirée
   return res;
 };
+// El : un bouton (le libellé devient « Copié ») ou un <code> (la pastille « Copié » s'affiche à sa suite).
+function copyText(text, el) {
+  const isBtn = el.tagName === "BUTTON";
+  const flash = msg => {
+    if (isBtn) el.textContent = msg; else el.dataset.copied = msg;
+    clearTimeout(el.copyTimer);
+    el.copyTimer = setTimeout(() => { if (isBtn) el.textContent = "Copier"; else delete el.dataset.copied; }, 1400);
+  };
+  // Hors localhost, en HTTP (accès Tailscale), navigator.clipboard n'existe pas : repli sur execCommand,
+  // avec le champ créé dans le <dialog> ouvert, sinon il est inerte et la copie échoue.
+  const fallback = () => {
+    const prev = document.activeElement;
+    const ta = h("textarea", { style: "position:fixed;opacity:0", "aria-hidden": "true" });
+    ta.value = text; (el.closest("dialog") || document.body).append(ta); ta.select();
+    let ok = false; try { ok = document.execCommand("copy"); } catch {}
+    ta.remove(); prev?.focus({ preventScroll: true }); flash(ok ? "Copié" : "Échec");
+  };
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(() => flash("Copié"), fallback); else fallback();
+}
+const copyBtn = (getText, cls = "copy-btn") =>
+  h("button", { class: cls, type: "button", onclick: e => copyText(getText(), e.currentTarget) }, "Copier");
+
+// Les <code> du texte des leçons (commandes, valeurs) se copient d'un clic ; ceux qui ont déjà un bouton sont exclus.
+document.addEventListener("click", e => {
+  const c = e.target.closest?.(".cl-main code");
+  if (!c || c.closest(".cl-cmd, .course-cmdrow") || getSelection().toString()) return;
+  e.preventDefault();  // dans une étape, le clic cocherait sinon la case de son <label>
+  copyText(c.textContent, c);
+});
+
 const frDate = iso => new Date(`${iso}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 
 function counts() {

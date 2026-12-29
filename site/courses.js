@@ -178,13 +178,6 @@ function trackProgress(board, data, track) {
   return { total: ls.length, done: ls.filter(l => lessonDone(board, l)).length, segs: ls.map(l => lessonDone(board, l) ? 2 : lessonProgress(board, l).ticked ? 1 : 0) };
 }
 
-function copyText(text, btn) {
-  const ok = () => { btn.textContent = "Copié"; setTimeout(() => { btn.textContent = "Copier"; }, 1400); };
-  if (navigator.clipboard?.writeText) { navigator.clipboard.writeText(text).then(ok, () => {}); return; }
-  const ta = h("textarea", { style: "position:fixed;opacity:0" }); ta.value = text; document.body.append(ta); ta.select();
-  try { document.execCommand("copy"); ok(); } catch {} ta.remove();
-}
-
 /* ---------- accueil des cours ---------- */
 function boardPicker(board) {
   return h("div", { class: "toolbar", role: "group", "aria-label": "Choisir ta carte" },
@@ -298,7 +291,7 @@ function lessonPage(board, data, l) {
       h("span", { class: `cl-pin cl-pin--${p.kind || "io"}` }, h("b", {}, /^\d+$/.test(p.pin) ? `GPIO ${p.pin}` : p.pin), p.role)))) : null,
     body.learn?.length ? h("div", {}, h("p", { class: "cl-label" }, "Tu vas apprendre"), h("div", { class: "cl-chips" }, body.learn.map(t => h("span", { class: "cl-chip", html: t })))) : null,
     body.goalCheck?.length ? h("div", {}, h("p", { class: "cl-label" }, "Tu as réussi quand"), h("ul", { class: "course-notes" }, body.goalCheck.map(t => h("li", { html: t })))) : null,
-    body.cmd ? h("div", { class: "cl-cmd" }, h("code", {}, body.cmd), h("button", { class: "cl-cmd__copy", type: "button", onclick: e => copyText(body.cmd, e.currentTarget) }, "Copier")) : null,
+    body.cmd ? h("div", { class: "cl-cmd" }, h("code", {}, body.cmd), copyBtn(() => body.cmd, "cl-cmd__copy")) : null,
     body.cmd ? h("p", { class: "card__sub" }, "Commande du labo d'origine (PlatformIO). Avec ton kit, reporte le même code dans un sketch Arduino pour ta carte.") : null);
   frag.append(variants.length ? h("div", { class: "toolbar", role: "group", "aria-label": "Variante" },
     variants.map(x => h("button", { class: "pill", type: "button", "aria-pressed": String(x.key === vkey), onclick: () => { courseUi.variant = x.key; render(); } }, x.label || x.short))) : "");
@@ -331,9 +324,12 @@ function lessonPage(board, data, l) {
     })),
     h("p", { class: "card__sub" }, "Les coches sont enregistrées dans ce navigateur."))));
 
-  if (body.commands?.length) secs.push(add("commandes", "Commandes, dans l'ordre", "code", h("ul", { class: "course-cmds" }, body.commands.map(c => h("li", {},
-    h("code", { class: "course-cmd", html: c.command }), h("p", { html: c.does }),
-    c.see && richP("course-see", `<b>Tu dois voir :</b> ${c.see}`), c.fix && richP("course-fix", `<b>Sinon :</b> ${c.fix}`))))));
+  if (body.commands?.length) secs.push(add("commandes", "Commandes, dans l'ordre", "code", h("ul", { class: "course-cmds" }, body.commands.map(c => {
+    const code = h("code", { class: "course-cmd" }, c.command);
+    return h("li", {},
+    h("div", { class: "course-cmdrow" }, code, copyBtn(() => c.command)), h("p", { html: c.does }),
+    c.see && richP("course-see", `<b>Tu dois voir :</b> ${c.see}`), c.fix && richP("course-fix", `<b>Sinon :</b> ${c.fix}`));
+  }))));
 
   if (wiring) secs.push(add("schema", "Schéma : ce que tu dois voir", "chip", h("div", { class: "wr-wrap" }, h("div", { html: wiring }), h("p", { class: "card__sub" }, "Un fil par broche, aux couleurs de l'établi : rouge alimentation, noir masse, jaune horloge, bleu données, orange reset, vert DC, violet CS."))));
 
