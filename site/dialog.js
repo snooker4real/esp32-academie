@@ -212,7 +212,7 @@ function codeViewer(data) {
   const tabs = h("div", { class: "toolbar", role: "group", "aria-label": "Source du code" },
     sources.map(([k, label]) => h("button", { class: "pill", type: "button", "data-k": k, onclick: () => { current = k; paintSource(); } }, label)));
   select.onchange = paintFile;
-  bar.append(tabs, select);
+  bar.append(tabs, select, copyBtn(() => pre.textContent, "btn"));
   wrap.append(bar, pre);
   paintSource();
   return wrap;
